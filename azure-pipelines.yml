@@ -1,0 +1,48 @@
+trigger:
+- main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  appPath: '/home/jay/apps/chapwale-web'
+
+stages:
+- stage: Deploy
+  displayName: Deploy to Production
+
+  jobs:
+  - job: DeployJob
+    displayName: Deploy to Azure VM
+
+    steps:
+
+    - checkout: self
+
+    - task: CopyFilesOverSSH@0
+      displayName: Copy project to VM
+      inputs:
+        sshEndpoint: 'chaapwale-vm'
+        sourceFolder: '$(Build.SourcesDirectory)'
+        contents: '**'
+        targetFolder: '$(appPath)'
+        cleanTargetFolder: false
+        overwrite: true
+
+    - task: SSH@0
+      displayName: Build and Restart Application
+      inputs:
+        sshEndpoint: 'chaapwale-vm'
+        runOptions: 'inline'
+        inline: |
+          cd $(appPath)
+
+          npm install
+
+          npm run build
+
+          pm2 delete chaapwale || true
+
+          PORT=3010 pm2 start npm --name chaapwale -- start
+
+          pm2 save
