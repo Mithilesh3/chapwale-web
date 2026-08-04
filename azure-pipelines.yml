@@ -30,19 +30,17 @@ stages:
         overwrite: true
 
     - task: SSH@0
-      displayName: Build and Restart Application
+      displayName: Build and Reload Application
       inputs:
         sshEndpoint: 'chaapwale-vm'
         runOptions: 'inline'
         inline: |
           cd $(appPath)
 
-          npm install
+          npm ci
 
           npm run build
 
-          pm2 delete chaapwale || true
-
-          PORT=3010 pm2 start npm --name chaapwale -- start
+          pm2 reload chaapwale --update-env || PORT=3010 pm2 start npm --name chaapwale -- start
 
           pm2 save
