@@ -24,22 +24,6 @@ const desktopNavLinkClass =
 const mobileNavLinkClass =
   "block w-full rounded-2xl border border-white/10 bg-white/5 px-5 py-4 text-left text-lg font-semibold text-white transition duration-300 hover:border-[#FF6B00]/70 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]";
 
-function SearchIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
-  );
-}
-
 function MenuIcon({ open }: { open: boolean }) {
   if (open) {
     return (
@@ -260,14 +244,6 @@ export default function Navbar() {
           </ul>
 
           <div className="hidden w-[320px] items-center justify-end gap-2 lg:flex lg:justify-self-end">
-            <button
-              type="button"
-              aria-label="Search"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white transition duration-300 hover:border-white/30 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
-            >
-              <SearchIcon />
-            </button>
-
             <Link
               href="https://wa.me/919999999999"
               target="_blank"
@@ -379,15 +355,6 @@ export default function Navbar() {
           </ul>
 
           <div className="mt-6 grid gap-3">
-            <button
-              type="button"
-              aria-label="Search"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 text-base font-semibold text-white transition duration-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
-            >
-              <SearchIcon />
-              Search
-            </button>
-
             <Link
               href="https://wa.me/919999999999"
               target="_blank"
