@@ -4,6 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { NAVBAR_HEIGHT_PX, NAVBAR_TOP_OFFSET_PX } from "./navbar-constants";
+import CustomerNavActions from "../auth/customer-nav-actions";
+import NotificationBell from "../notifications/NotificationBell";
 
 type NavItem = {
   label: string;
@@ -200,17 +203,18 @@ export default function Navbar() {
   };
 
   return (
-    <header className="fixed inset-x-0 top-6 z-50 w-full bg-transparent">
+    <header className="fixed inset-x-0 z-50 w-full bg-transparent" style={{ top: `${NAVBAR_TOP_OFFSET_PX}px` }}>
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <nav
           aria-label="Primary"
           className={[
-            "relative flex h-[72px] items-center rounded-2xl border border-white/15 px-4 sm:px-6 lg:grid lg:grid-cols-[220px_1fr_320px] lg:items-center",
+            "relative flex items-center rounded-2xl border border-white/15 px-4 sm:px-6 lg:grid lg:grid-cols-[220px_1fr_320px] lg:items-center",
             "transition-[background-color,box-shadow,backdrop-filter] duration-300",
             isScrolled
               ? "bg-[rgba(9,9,9,0.92)] shadow-[0_14px_34px_rgba(0,0,0,0.38)] backdrop-blur-xl"
               : "bg-[rgba(9,9,9,0.28)] shadow-none backdrop-blur-none",
           ].join(" ")}
+          style={{ height: `${NAVBAR_HEIGHT_PX}px` }}
         >
           <Link
             href="/"
@@ -243,23 +247,9 @@ export default function Navbar() {
             ))}
           </ul>
 
-          <div className="hidden w-[320px] items-center justify-end gap-2 lg:flex lg:justify-self-end">
-            <Link
-              href="https://wa.me/919999999999"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-full border border-[#25D366]/65 bg-[#25D366]/12 px-4 py-2.5 text-sm font-semibold text-white transition duration-300 hover:bg-[#25D366]/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
-            >
-              WhatsApp
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setOrderModalOpen(true)}
-              className="rounded-full bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_24px_rgba(255,107,0,0.34)] transition duration-300 hover:scale-[1.02] hover:shadow-[0_16px_30px_rgba(255,107,0,0.42)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
-            >
-              Order Now
-            </button>
+          <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-self-end">
+            <NotificationBell />
+            <CustomerNavActions />
           </div>
 
           <button
@@ -354,27 +344,8 @@ export default function Navbar() {
             ))}
           </ul>
 
-          <div className="mt-6 grid gap-3">
-            <Link
-              href="https://wa.me/919999999999"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-12 items-center justify-center rounded-2xl border border-[#25D366]/65 bg-[#25D366]/12 text-base font-semibold text-white transition duration-300 hover:bg-[#25D366]/22 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
-              onClick={() => setMobileOpen(false)}
-            >
-              WhatsApp
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                setOrderModalOpen(true);
-              }}
-              className="inline-flex h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] text-base font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.36)] transition duration-300 hover:scale-[1.01] hover:shadow-[0_14px_30px_rgba(255,107,0,0.42)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
-            >
-              Order Now
-            </button>
+          <div className="mt-6">
+            <CustomerNavActions mobile onActionComplete={() => setMobileOpen(false)} />
           </div>
         </div>
       </div>

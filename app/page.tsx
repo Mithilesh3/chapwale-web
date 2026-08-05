@@ -6,6 +6,7 @@ import WhyChoose from "../components/sections/why-choose";
 import Testimonials from "../components/sections/testimonials";
 import LocationContact from "../components/sections/location-contact";
 import Footer from "../components/layout/footer";
+import CartDrawer from "../components/cart/cart-drawer";
 
 export default function Home() {
   return (
@@ -17,6 +18,7 @@ export default function Home() {
       <WhyChoose />
       <Testimonials />
       <LocationContact />
+      <CartDrawer />
       <Footer />
     </>
   );

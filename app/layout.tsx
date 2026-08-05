@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { CustomerAuthProvider } from "../providers/customer-auth-provider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -18,8 +19,24 @@ export const metadata: Metadata = {
     default: "ChaapWale | Premium Veg Grill House in Lucknow",
     template: "%s | ChaapWale",
   },
+  applicationName: "ChaapWale",
+  category: "food",
   description:
     "Experience premium vegetarian chaap, rolls, platters, and beverages at ChaapWale. Fresh live tandoor flavors, fast service, and authentic taste.",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   openGraph: {
     title: "ChaapWale | Premium Veg Grill House in Lucknow",
     description:
@@ -56,7 +73,9 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <CustomerAuthProvider>{children}</CustomerAuthProvider>
+      </body>
     </html>
   );
 }

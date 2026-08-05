@@ -1,0 +1,146 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  collection,
+  onSnapshot,
+  orderBy,
+  query,
+} from "firebase/firestore";
+import { db } from "../lib/firebase";
+import { canTransitionOrderStatus, type OrderStatus } from "../lib/order-status";
+import { mapLiveOrder, type LiveOrder } from "../lib/admin/orders";
+import { updateOrderLifecycleStatus } from "../lib/admin/order-details";
+
+type UseLiveOrdersValue = {
+  orders: LiveOrder[];
+  loading: boolean;
+  error: string | null;
+  isConfigured: boolean;
+  updatingOrderId: string | null;
+  newOrderSignal: number;
+  updateOrderStatus: (
+    orderId: string,
+    currentStatus: OrderStatus,
+    nextStatus: OrderStatus,
+    adminUid: string
+  ) => Promise<void>;
+};
+
+export function useLiveOrders(): UseLiveOrdersValue {
+  const isConfigured = db !== null;
+  const [orders, setOrders] = useState<LiveOrder[]>([]);
+  const [loading, setLoading] = useState(isConfigured);
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [newOrderSignal, setNewOrderSignal] = useState(0);
+  const firstSnapshotProcessedRef = useRef(false);
+  const knownIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!db) {
+      return;
+    }
+
+    const ordersQuery = query(collection(db, "orders"), orderBy("createdAt", "desc"));
+
+    const unsubscribe = onSnapshot(
+      ordersQuery,
+      (snapshot) => {
+        const mapped = snapshot.docs.map(mapLiveOrder);
+        setOrders(mapped);
+        setRuntimeError(null);
+        setLoading(false);
+
+        const snapshotIds = new Set(snapshot.docs.map((docItem) => docItem.id));
+
+        if (!firstSnapshotProcessedRef.current) {
+          firstSnapshotProcessedRef.current = true;
+          knownIdsRef.current = snapshotIds;
+          return;
+        }
+
+        let addedCount = 0;
+        for (const change of snapshot.docChanges()) {
+          if (change.type === "added" && !knownIdsRef.current.has(change.doc.id)) {
+            addedCount += 1;
+          }
+        }
+
+        knownIdsRef.current = snapshotIds;
+
+        if (addedCount > 0) {
+          setNewOrderSignal((current) => current + addedCount);
+        }
+      },
+      () => {
+        setRuntimeError("Unable to load live orders right now.");
+        setLoading(false);
+      }
+    );
+
+    return unsubscribe;
+  }, []);
+
+  const error = useMemo(() => {
+    if (!isConfigured) {
+      return "Firestore is not configured.";
+    }
+
+    return runtimeError;
+  }, [isConfigured, runtimeError]);
+
+  const updateOrderStatus = useCallback(
+    async (
+      orderId: string,
+      currentStatus: OrderStatus,
+      nextStatus: OrderStatus,
+      adminUid: string
+    ) => {
+      if (!db) {
+        throw new Error("Firestore is not configured.");
+      }
+
+      if (!adminUid) {
+        throw new Error("Admin session is invalid. Please sign in again.");
+      }
+
+      if (!canTransitionOrderStatus(currentStatus, nextStatus)) {
+        throw new Error(`Invalid transition from ${currentStatus} to ${nextStatus}.`);
+      }
+
+      setUpdatingOrderId(orderId);
+
+      try {
+        const activeOrder = orders.find((entry) => entry.id === orderId);
+
+        if (!activeOrder) {
+          throw new Error("Order not found.");
+        }
+
+        await updateOrderLifecycleStatus({
+          firestore: db,
+          orderId,
+          orderNumber: activeOrder.orderNumber,
+          customerUid: activeOrder.customerUid,
+          adminUid,
+          currentStatus,
+          nextStatus,
+        });
+      } finally {
+        setUpdatingOrderId(null);
+      }
+    },
+    [orders]
+  );
+
+  return {
+    orders,
+    loading,
+    error,
+    isConfigured,
+    updatingOrderId,
+    newOrderSignal,
+    updateOrderStatus,
+  };
+}
