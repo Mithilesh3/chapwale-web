@@ -38,6 +38,10 @@ stages:
 
                 cd $(appPath)
 
+                echo "Cleaning previous build..."
+
+                rm -rf node_modules .next
+
                 echo "Installing dependencies..."
 
                 npm config set fetch-retries 5
@@ -45,7 +49,7 @@ stages:
                 npm config set fetch-retry-maxtimeout 120000
                 npm config set fetch-timeout 300000
 
-                npm ci --prefer-offline --no-audit --no-fund
+                npm ci --no-audit --no-fund
 
                 echo "Building Next.js application..."
 
@@ -53,7 +57,7 @@ stages:
 
                 echo "Reloading PM2 application..."
 
-                pm2 reload chaapwale --update-env || PORT=3010 pm2 start npm --name chaapwale -- start
+                pm2 reload chaapwale --update-env
 
                 pm2 save
 
