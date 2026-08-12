@@ -22,6 +22,22 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
       return "Please enter a valid Indian mobile number.";
     }
 
+    if (code.includes("auth/invalid-app-credential") || code.includes("auth/captcha-check-failed")) {
+      return "Security verification failed. Please retry once. If it continues, refresh the page and try again.";
+    }
+
+    if (code.includes("auth/missing-app-credential")) {
+      return "Security verification is missing. Please refresh and try again.";
+    }
+
+    if (code.includes("auth/quota-exceeded")) {
+      return "SMS quota exceeded for now. Please try again later.";
+    }
+
+    if (code.includes("auth/app-not-authorized")) {
+      return "This domain is not authorized for phone authentication in Firebase.";
+    }
+
     if (code.includes("auth/operation-not-allowed")) {
       return "SMS sending is blocked by Firebase Phone Auth settings for this region. Enable the target region in Firebase Console > Authentication > Phone.";
     }
@@ -55,9 +71,37 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
     }
   }
 
-  if (error instanceof Error && error.message) {
-    return error.message;
+  return "Authentication failed. Please try again.";
+}
+
+export function getSafeErrorMessage(error: unknown, fallbackMessage: string): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = String((error as { code: unknown }).code);
+
+    if (code.includes("permission-denied")) {
+      return "You do not have permission to perform this action.";
+    }
+
+    if (code.includes("not-found")) {
+      return "The requested data was not found.";
+    }
+
+    if (code.includes("already-exists")) {
+      return "This item already exists.";
+    }
+
+    if (code.includes("network-request-failed") || code.includes("unavailable")) {
+      return "Network issue detected. Please check your connection and try again.";
+    }
+
+    if (code.includes("deadline-exceeded")) {
+      return "Request timed out. Please try again.";
+    }
+
+    if (code.includes("invalid-argument")) {
+      return "Some input values are invalid. Please review and retry.";
+    }
   }
 
-  return "Authentication failed. Please try again.";
+  return fallbackMessage;
 }

@@ -100,7 +100,11 @@ function trackingReducer(state: TrackingState, action: TrackingAction): Tracking
 
 const DEFAULT_ESTIMATED_DELIVERY_MINUTES = 40;
 
-export function useOrderTracking(orderNumber: string, customerPhoneFilter?: string): UseOrderTrackingValue {
+export function useOrderTracking(
+  orderNumber: string,
+  customerPhoneFilter?: string,
+  searchNonce = 0
+): UseOrderTrackingValue {
   const normalizedOrderNumber = useMemo(() => orderNumber.trim().toUpperCase(), [orderNumber]);
   const normalizedFilter = useMemo(() => normalizePhone(customerPhoneFilter ?? ""), [customerPhoneFilter]);
   const hasOrderNumber = normalizedOrderNumber.length > 0;
@@ -207,7 +211,7 @@ export function useOrderTracking(orderNumber: string, customerPhoneFilter?: stri
     );
 
     return unsubscribe;
-  }, [hasOrderNumber, isConfigured, normalizedOrderNumber]);
+  }, [hasOrderNumber, isConfigured, normalizedOrderNumber, searchNonce]);
 
   const phoneMismatch = useMemo(() => {
     if (!trackingState.order || !normalizedFilter) {

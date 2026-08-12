@@ -8,6 +8,7 @@ import {
 } from "../../../lib/order-status";
 import StatusBadge from "./status-badge";
 import StatusSelector from "./status-selector";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type OrderDrawerProps = {
   order: AdminOrderRecord | null;
@@ -71,8 +72,7 @@ export default function OrderDrawer({
       setUpdateError(null);
       await onUpdateStatus(nextStatus);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to update order status.";
-      setUpdateError(message);
+      setUpdateError(getSafeErrorMessage(error, "Unable to update order status."));
     }
   };
 
@@ -141,10 +141,13 @@ export default function OrderDrawer({
                         className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80"
                       >
                         <div className="flex items-center justify-between">
-                          <span>{item.name}</span>
+                          <span>
+                            {item.name}
+                            {item.variantLabel ? ` (${item.variantLabel})` : ""}
+                          </span>
                           <span>Qty: {item.quantity}</span>
                         </div>
-                        <p className="mt-1 text-xs text-white/60">Price: {formatCurrency(item.price)}</p>
+                        <p className="mt-1 text-xs text-white/60">Unit: {formatCurrency(item.unitPrice ?? item.price)}</p>
                       </li>
                     ))}
                   </ul>

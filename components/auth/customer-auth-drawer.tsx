@@ -11,7 +11,7 @@ import {
 } from "firebase/auth";
 import { getCustomerAuthInstance } from "../../lib/customer-auth";
 import { getFirebaseAuthErrorMessage } from "../../lib/auth-errors";
-import { findCustomerProfileByPhone, getCustomerProfile } from "../../lib/customer-profile";
+import { getCustomerProfile } from "../../lib/customer-profile";
 import { type CustomerProfile } from "../../types/customer";
 
 type DrawerStep = "phone" | "otp" | "profile";
@@ -38,6 +38,56 @@ type CustomerAuthDrawerProps = {
 };
 
 const indianMobileRegex = /^[6-9]\d{9}$/;
+const isPhoneAuthDebugEnabled = process.env.NEXT_PUBLIC_AUTH_DEBUG === "1";
+
+function getFirebaseErrorCode(error: unknown): string | null {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    return String((error as { code: unknown }).code);
+  }
+
+  return null;
+}
+
+function debugPhoneAuth(event: string, details?: Record<string, unknown>) {
+  if (!isPhoneAuthDebugEnabled) {
+    return;
+  }
+
+  console.info("[auth:phone]", {
+    event,
+    ...details,
+  });
+}
+
+function extractFirebaseErrorDetails(error: unknown): {
+  code: string | null;
+  message: string | null;
+  customData: unknown;
+  stack: string | null;
+} {
+  if (typeof error !== "object" || error === null) {
+    return {
+      code: null,
+      message: null,
+      customData: null,
+      stack: null,
+    };
+  }
+
+  const nextError = error as {
+    code?: unknown;
+    message?: unknown;
+    customData?: unknown;
+    stack?: unknown;
+  };
+
+  return {
+    code: typeof nextError.code === "string" ? nextError.code : null,
+    message: typeof nextError.message === "string" ? nextError.message : null,
+    customData: "customData" in nextError ? nextError.customData : null,
+    stack: typeof nextError.stack === "string" ? nextError.stack : null,
+  };
+}
 
 function normalizeIndianPhone(value: string): string {
   const digits = value.replace(/\D/g, "");
@@ -88,13 +138,26 @@ export default function CustomerAuthDrawer({
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  const recaptchaWidgetIdRef = useRef<number | null>(null);
+  const recaptchaRenderPromiseRef = useRef<Promise<number> | null>(null);
+  const otpRequestInFlightRef = useRef(false);
+  const otpVerifyInFlightRef = useRef(false);
   const clearRecaptchaVerifier = useCallback(() => {
-    if (!recaptchaVerifierRef.current) {
-      return;
+    const container = recaptchaContainerRef.current;
+
+    if (recaptchaVerifierRef.current) {
+      debugPhoneAuth("recaptcha.clear");
+      recaptchaVerifierRef.current.clear();
+      recaptchaVerifierRef.current = null;
     }
 
-    recaptchaVerifierRef.current.clear();
-    recaptchaVerifierRef.current = null;
+    recaptchaWidgetIdRef.current = null;
+    recaptchaRenderPromiseRef.current = null;
+
+    // Remove any stale widget DOM to avoid duplicate render conflicts.
+    if (container) {
+      container.innerHTML = "";
+    }
   }, []);
 
   useEffect(() => {
@@ -112,7 +175,6 @@ export default function CustomerAuthDrawer({
   }, [clearRecaptchaVerifier]);
 
   const lastAutoSubmittedCodeRef = useRef<string>("");
-  const matchedCustomerByPhoneRef = useRef<CustomerProfile | null>(null);
 
   useEffect(() => {
     if (!open || step !== "otp" || resendSeconds <= 0) {
@@ -138,40 +200,108 @@ export default function CustomerAuthDrawer({
 
   const closeDrawer = () => {
     clearRecaptchaVerifier();
+    setConfirmationResult(null);
+    setOtpDigits(["", "", "", "", "", ""]);
+    otpRequestInFlightRef.current = false;
+    otpVerifyInFlightRef.current = false;
     setError(null);
     setInfoMessage(null);
     onClose();
   };
 
   const switchToStep = (nextStep: DrawerStep) => {
+    if (nextStep === "phone") {
+      setConfirmationResult(null);
+      setOtpDigits(["", "", "", "", "", ""]);
+      lastAutoSubmittedCodeRef.current = "";
+      otpVerifyInFlightRef.current = false;
+    }
+
     setStep(nextStep);
     setError(null);
     setInfoMessage(null);
   };
 
   const ensureRecaptchaVerifier = async () => {
+    const container = recaptchaContainerRef.current;
+
+    if (!container || !container.isConnected) {
+      throw new Error("Unable to initialize OTP verification.");
+    }
+
     if (recaptchaVerifierRef.current) {
+      if (recaptchaWidgetIdRef.current !== null) {
+        debugPhoneAuth("recaptcha.reuse");
+        return recaptchaVerifierRef.current;
+      }
+
+      if (recaptchaRenderPromiseRef.current) {
+        await recaptchaRenderPromiseRef.current;
+        debugPhoneAuth("recaptcha.reuse.afterRender");
+        return recaptchaVerifierRef.current;
+      }
+
+      recaptchaRenderPromiseRef.current = recaptchaVerifierRef.current
+        .render()
+        .then((widgetId) => {
+          recaptchaWidgetIdRef.current = widgetId;
+          debugPhoneAuth("recaptcha.render.success", {
+            widgetId,
+          });
+          return widgetId;
+        })
+        .catch((renderError) => {
+          clearRecaptchaVerifier();
+          throw renderError;
+        })
+        .finally(() => {
+          recaptchaRenderPromiseRef.current = null;
+        });
+
+      await recaptchaRenderPromiseRef.current;
       return recaptchaVerifierRef.current;
     }
 
     const auth = getCustomerAuthInstance();
     auth.tenantId = null;
-    const container = recaptchaContainerRef.current;
 
-    if (!container) {
-      throw new Error("Unable to initialize OTP verification.");
-    }
+    // Ensure clean container before creating a new verifier instance.
+    container.innerHTML = "";
 
-    recaptchaVerifierRef.current = new RecaptchaVerifier(auth, container, {
+    debugPhoneAuth("recaptcha.create.start");
+    const verifier = new RecaptchaVerifier(auth, container, {
       size: "invisible",
     });
+    recaptchaVerifierRef.current = verifier;
 
-    await recaptchaVerifierRef.current.render();
+    recaptchaRenderPromiseRef.current = verifier
+      .render()
+      .then((widgetId) => {
+        recaptchaWidgetIdRef.current = widgetId;
+        debugPhoneAuth("recaptcha.create.success", {
+          widgetId,
+        });
+        return widgetId;
+      })
+      .catch((renderError) => {
+        clearRecaptchaVerifier();
+        throw renderError;
+      })
+      .finally(() => {
+        recaptchaRenderPromiseRef.current = null;
+      });
 
-    return recaptchaVerifierRef.current;
+    await recaptchaRenderPromiseRef.current;
+
+    return verifier;
   };
 
-  const requestOtp = async () => {
+  const requestOtp = async (options?: { forceFreshRecaptcha?: boolean }) => {
+    if (otpRequestInFlightRef.current || loading) {
+      debugPhoneAuth("otp.send.skip.inflight");
+      return;
+    }
+
     const normalizedPhone = normalizeIndianPhone(phoneNumber);
 
     if (!indianMobileRegex.test(normalizedPhone)) {
@@ -179,16 +309,48 @@ export default function CustomerAuthDrawer({
       return;
     }
 
+    const mustUseFreshRecaptcha = options?.forceFreshRecaptcha ?? true;
+    if (mustUseFreshRecaptcha) {
+      clearRecaptchaVerifier();
+    }
+
+    otpRequestInFlightRef.current = true;
+
     try {
       setLoading(true);
       setError(null);
       setInfoMessage(null);
-
-      matchedCustomerByPhoneRef.current = await findCustomerProfileByPhone(normalizedPhone);
+      debugPhoneAuth("otp.send.start", {
+        step,
+        hasExistingVerifier: Boolean(recaptchaVerifierRef.current),
+        forceFreshRecaptcha: Boolean(options?.forceFreshRecaptcha),
+      });
 
       const auth = getCustomerAuthInstance();
+      debugPhoneAuth("auth.instance", {
+        appName: auth.app.name,
+      });
       const verifier = await ensureRecaptchaVerifier();
-      const result = await signInWithPhoneNumber(auth, `+91${normalizedPhone}`, verifier);
+      debugPhoneAuth("otp.send.signInWithPhoneNumber.call", {
+        verifierReady: Boolean(verifier),
+        verifierType: verifier.constructor.name,
+      });
+
+      let result: ConfirmationResult;
+      try {
+        result = await signInWithPhoneNumber(auth, `+91${normalizedPhone}`, verifier);
+      } catch (signInError) {
+        const details = extractFirebaseErrorDetails(signInError);
+        console.error("[auth:phone] signInWithPhoneNumber threw", {
+          code: details.code,
+          message: details.message,
+          customData: details.customData,
+          stack: details.stack,
+          throwSite: "components/auth/customer-auth-drawer.tsx::requestOtp::signInWithPhoneNumber",
+        });
+
+        throw signInError;
+      }
 
       setPhoneNumber(normalizedPhone);
       setConfirmationResult(result);
@@ -197,14 +359,47 @@ export default function CustomerAuthDrawer({
       setResendSeconds(30);
       setStep("otp");
       setInfoMessage("OTP sent to your phone.");
+      debugPhoneAuth("otp.send.success", {
+        confirmationReady: true,
+      });
     } catch (nextError) {
-      setError(getFirebaseAuthErrorMessage(nextError));
+      const errorCode = getFirebaseErrorCode(nextError);
+      const details = extractFirebaseErrorDetails(nextError);
+      debugPhoneAuth("otp.send.error", {
+        code: errorCode,
+      });
+
+      console.error("[auth:phone] OTP send failed", {
+        code: details.code,
+        message: details.message,
+        customData: details.customData,
+        stack: details.stack,
+      });
+
+      clearRecaptchaVerifier();
+      if (details.code || details.message) {
+        console.error("========== FIREBASE PHONE AUTH ERROR ==========");
+        console.error("Firebase Error Code:", details.code);
+        console.error("Firebase Error Message:", details.message);
+        console.error("Firebase Error Object:", nextError);
+        console.error("Firebase Error Details:", details);
+        console.error("==============================================");
+        setError(`${details.code ?? "auth/unknown"}: ${details.message ?? "Unknown Firebase Auth error"}`);
+      } else {
+        setError(getFirebaseAuthErrorMessage(nextError));
+      }
     } finally {
+      otpRequestInFlightRef.current = false;
       setLoading(false);
     }
   };
 
   const verifyOtp = useCallback(async () => {
+    if (otpVerifyInFlightRef.current || loading) {
+      debugPhoneAuth("otp.verify.skip.inflight");
+      return;
+    }
+
     const code = otpDigits.join("");
 
     if (code.length !== 6 || !confirmationResult) {
@@ -212,45 +407,69 @@ export default function CustomerAuthDrawer({
       return;
     }
 
+    otpVerifyInFlightRef.current = true;
+
     try {
       setLoading(true);
       setError(null);
+      debugPhoneAuth("otp.verify.start", {
+        confirmationReady: Boolean(confirmationResult),
+      });
 
       const credential = await confirmationResult.confirm(code);
       const authUser = credential.user;
       const customerProfile = await getCustomerProfile(authUser.uid);
+      debugPhoneAuth("otp.verify.success", {
+        isProfileComplete: Boolean(customerProfile?.isProfileComplete),
+      });
 
       if (customerProfile?.isProfileComplete) {
+        const resolvedPhone = normalizeIndianPhone(
+          authUser.phoneNumber || customerProfile.phone || phoneNumber
+        );
+
         await onAuthenticated({
           uid: authUser.uid,
           fullName: customerProfile.fullName,
-          phone: customerProfile.phone,
+          phone: resolvedPhone,
           email: customerProfile.email,
           authMethod: "phone",
         });
         return;
       }
 
-      const profileFromPhone =
-        matchedCustomerByPhoneRef.current ??
-        (await findCustomerProfileByPhone(
-          normalizeIndianPhone(authUser.phoneNumber || customerProfile?.phone || phoneNumber)
-        ));
-
       setProfileForm({
-        fullName:
-          customerProfile?.fullName || profileFromPhone?.fullName || authUser.displayName || "",
-        email: customerProfile?.email || profileFromPhone?.email || authUser.email || "",
+        fullName: customerProfile?.fullName || authUser.displayName || "",
+        email: customerProfile?.email || authUser.email || "",
         phone: normalizeIndianPhone(authUser.phoneNumber || customerProfile?.phone || phoneNumber),
       });
       setStep("profile");
     } catch (nextError) {
-      setError(getFirebaseAuthErrorMessage(nextError));
+      const errorCode = getFirebaseErrorCode(nextError);
+      const details = extractFirebaseErrorDetails(nextError);
+      debugPhoneAuth("otp.verify.error", {
+        code: errorCode,
+      });
+
+      console.error("[auth:phone] OTP verify failed", {
+        code: details.code,
+        message: details.message,
+        customData: details.customData,
+        stack: details.stack,
+        throwSite: "components/auth/customer-auth-drawer.tsx::verifyOtp::confirmationResult.confirm",
+      });
+
+      if (details.code || details.message) {
+        setError(`${details.code ?? "auth/unknown"}: ${details.message ?? "Unknown Firebase Auth error"}`);
+      } else {
+        setError(getFirebaseAuthErrorMessage(nextError));
+      }
       lastAutoSubmittedCodeRef.current = "";
     } finally {
+      otpVerifyInFlightRef.current = false;
       setLoading(false);
     }
-  }, [confirmationResult, onAuthenticated, otpDigits, phoneNumber]);
+  }, [confirmationResult, loading, onAuthenticated, otpDigits, phoneNumber]);
 
   useEffect(() => {
     if (step !== "otp" || !isOtpFilled || loading || !confirmationResult) {
@@ -267,11 +486,12 @@ export default function CustomerAuthDrawer({
   }, [confirmationResult, isOtpFilled, loading, otpDigits, step, verifyOtp]);
 
   const resendOtp = async () => {
-    if (resendSeconds > 0) {
+    if (resendSeconds > 0 || otpRequestInFlightRef.current || loading) {
       return;
     }
 
-    await requestOtp();
+    debugPhoneAuth("otp.resend.start");
+    await requestOtp({ forceFreshRecaptcha: true });
   };
 
   const handleOtpDigitChange = (index: number, value: string) => {
@@ -331,6 +551,7 @@ export default function CustomerAuthDrawer({
     try {
       setLoading(true);
       setError(null);
+      debugPhoneAuth("profile.submit.start");
 
       await updateProfile(authUser, { displayName: profileForm.fullName.trim() });
 
@@ -341,7 +562,12 @@ export default function CustomerAuthDrawer({
         email: profileForm.email.trim(),
         authMethod: "phone",
       });
+      debugPhoneAuth("profile.submit.success");
     } catch (nextError) {
+      const errorCode = getFirebaseErrorCode(nextError);
+      debugPhoneAuth("profile.submit.error", {
+        code: errorCode,
+      });
       setError(getFirebaseAuthErrorMessage(nextError));
     } finally {
       setLoading(false);

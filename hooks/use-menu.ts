@@ -30,7 +30,7 @@ import {
 type SaveMenuItemInput = {
   adminUid: string;
   values: MenuFormValues;
-  imageFile: File | null;
+  imageFile?: File | null;
   editId?: string;
   existingImage?: string;
 };
@@ -53,7 +53,43 @@ type UseMenuValue = {
   renameCategory: (categoryId: string, nextName: string) => Promise<void>;
   setCategoryHidden: (categoryId: string, isHidden: boolean) => Promise<void>;
   deleteEmptyCategory: (categoryId: string) => Promise<void>;
+  reorderCategories: (draggedId: string, targetId: string) => Promise<void>;
+  setCategoryImage: (categoryId: string, image: string) => Promise<void>;
+  uploadCategoryImage: (categoryId: string, file: File) => Promise<void>;
+  uploadMenuItemImage: (file: File, slugSource: string) => Promise<string>;
+  importFinalPdfMenu: (adminUid: string) => Promise<void>;
 };
+
+function buildVariants(values: MenuFormValues) {
+  if (values.pricingModel === "half_full") {
+    return [
+      {
+        id: "half" as const,
+        label: "Half",
+        price: Number(values.halfPrice),
+        sortOrder: 0,
+        isDefault: true,
+      },
+      {
+        id: "full" as const,
+        label: "Full",
+        price: Number(values.fullPrice),
+        sortOrder: 1,
+        isDefault: false,
+      },
+    ];
+  }
+
+  return [
+    {
+      id: "single" as const,
+      label: "Single",
+      price: Number(values.singlePrice),
+      sortOrder: 0,
+      isDefault: true,
+    },
+  ];
+}
 
 function sortByDisplayOrder(items: MenuItem[]): MenuItem[] {
   return [...items].sort((a, b) => {
@@ -76,8 +112,11 @@ function normalizeCategories(raw: MenuCategory[]): MenuCategory[] {
     id: `default-${index}`,
     name,
     slug: slugify(name),
+    image: "",
+    sortOrder: index,
     isHidden: false,
     isDeleted: false,
+    branchId: "default",
     createdAt: null,
     updatedAt: null,
   }));
@@ -91,8 +130,11 @@ export function useMenu(): UseMenuValue {
       id: `default-${index}`,
       name,
       slug: slugify(name),
+      image: "",
+      sortOrder: index,
       isHidden: false,
       isDeleted: false,
+      branchId: "default",
       createdAt: null,
       updatedAt: null,
     }))
@@ -112,7 +154,9 @@ export function useMenu(): UseMenuValue {
     const unsubscribeItems = onSnapshot(
       itemsQuery,
       (snapshot) => {
-        const nextItems = snapshot.docs.map(mapMenuItem).filter((item) => !item.isDeleted);
+        const nextItems = snapshot.docs
+          .map((documentSnapshot) => mapMenuItem(documentSnapshot, "menu"))
+          .filter((item) => !item.isDeleted);
         setItems(sortByDisplayOrder(nextItems));
         setLoadingItems(false);
         setRuntimeError(null);
@@ -159,7 +203,7 @@ export function useMenu(): UseMenuValue {
     [categories]
   );
 
-  const saveMenuItem = async ({ adminUid, values, imageFile, editId, existingImage }: SaveMenuItemInput): Promise<void> => {
+  const saveMenuItem = async ({ adminUid, values, imageFile = null, editId, existingImage }: SaveMenuItemInput): Promise<void> => {
     if (!db) {
       throw new Error("Firestore is not configured.");
     }
@@ -170,24 +214,48 @@ export function useMenu(): UseMenuValue {
 
     const normalizedName = values.name.trim();
     const normalizedSlug = slugify(values.slug || normalizedName);
-    const image = imageFile ? await uploadMenuImage(imageFile, normalizedSlug) : existingImage ?? "";
+    const trimmedImage = values.image.trim();
+    const image = imageFile
+      ? await uploadMenuImage(imageFile, normalizedSlug)
+      : trimmedImage || existingImage?.trim() || "";
+
+    const variants = buildVariants(values);
+    const singlePrice = Number(values.singlePrice || "0");
+    const halfPrice = Number(values.halfPrice || "0");
+    const fullPrice = Number(values.fullPrice || "0");
+    const offerPrice = Number(values.offerPrice || "0");
+    const displayPrice =
+      values.pricingModel === "half_full"
+        ? Number(values.halfPrice || "0")
+        : Number(values.singlePrice || "0");
 
     const payload = {
       name: normalizedName,
       slug: normalizedSlug,
       description: values.description.trim(),
+      categoryId: values.categoryId.trim(),
       category: values.category.trim(),
-      price: Number(values.price),
-      discountPrice: Number(values.discountPrice || "0"),
+      pricingModel: values.pricingModel,
+      variants,
+      singlePrice,
+      halfPrice,
+      fullPrice,
+      offerPrice,
+      discountPercent: Number(values.discountPercent || "0"),
+      gstRate: Number(values.gstRate || "5"),
+      price: offerPrice > 0 ? offerPrice : displayPrice,
+      discountPrice: offerPrice,
       image,
       veg: values.isVeg,
       isVeg: values.isVeg,
       featured: values.isFeatured,
       isFeatured: values.isFeatured,
-      isBestSeller: values.isFeatured,
+      isBestSeller: values.isBestSeller,
+      isRecommended: values.isRecommended,
       available: values.isAvailable,
       isAvailable: values.isAvailable,
-      displayOrder: Number(values.displayOrder),
+      sortOrder: Number(values.sortOrder || "0"),
+      displayOrder: Number(values.sortOrder || "0"),
       preparationTime: Number(values.preparationTime),
       ingredients: parseCommaSeparated(values.ingredients),
       spiceLevel: values.spiceLevel,
@@ -313,9 +381,19 @@ export function useMenu(): UseMenuValue {
         isVeg: source.isVeg,
         featured: source.isFeatured,
         isFeatured: source.isFeatured,
-        isBestSeller: source.isFeatured,
+        isBestSeller: source.isBestSeller,
+        isRecommended: source.isRecommended,
+        pricingModel: source.pricingModel,
+        variants: source.variants,
+        singlePrice: source.singlePrice,
+        halfPrice: source.halfPrice,
+        fullPrice: source.fullPrice,
+        offerPrice: source.offerPrice,
+        discountPercent: source.discountPercent,
+        gstRate: source.gstRate,
         available: source.isAvailable,
         isAvailable: source.isAvailable,
+        sortOrder: source.sortOrder + 1,
         displayOrder: source.displayOrder + 1,
         preparationTime: source.preparationTime,
         ingredients: source.ingredients,
@@ -462,7 +540,7 @@ export function useMenu(): UseMenuValue {
 
     const categoryItemsSnapshot = await getDocs(query(collection(db, "menu"), where("category", "==", category.name)));
     const hasActiveItems = categoryItemsSnapshot.docs
-      .map(mapMenuItem)
+      .map((documentSnapshot) => mapMenuItem(documentSnapshot, "menu"))
       .some((item) => !item.isDeleted);
 
     if (hasActiveItems) {
@@ -475,6 +553,123 @@ export function useMenu(): UseMenuValue {
         isDeleted: true,
         updatedAt: serverTimestamp(),
       });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const reorderCategories = async (draggedId: string, targetId: string): Promise<void> => {
+    if (!db) {
+      throw new Error("Firestore is not configured.");
+    }
+    const firestore = db;
+
+    if (draggedId === targetId) {
+      return;
+    }
+
+    const working = [...categories];
+    const fromIndex = working.findIndex((category) => category.id === draggedId);
+    const toIndex = working.findIndex((category) => category.id === targetId);
+
+    if (fromIndex < 0 || toIndex < 0) {
+      return;
+    }
+
+    const [moved] = working.splice(fromIndex, 1);
+    working.splice(toIndex, 0, moved);
+
+    const batch = writeBatch(firestore);
+    working.forEach((category, index) => {
+      batch.update(doc(firestore, "menuCategories", category.id), {
+        sortOrder: index,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    setBusyId("category-reorder");
+    try {
+      await batch.commit();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const setCategoryImage = async (categoryId: string, image: string): Promise<void> => {
+    if (!db) {
+      throw new Error("Firestore is not configured.");
+    }
+
+    setBusyId(`category-image-${categoryId}`);
+    try {
+      await updateDoc(doc(db, "menuCategories", categoryId), {
+        image: image.trim(),
+        updatedAt: serverTimestamp(),
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const uploadCategoryImage = async (categoryId: string, file: File): Promise<void> => {
+    const category = categories.find((entry) => entry.id === categoryId);
+    if (!category) {
+      throw new Error("Category not found.");
+    }
+
+    const uploaded = await uploadMenuImage(file, category.slug || category.name || category.id, "categories");
+    await setCategoryImage(categoryId, uploaded);
+  };
+
+  const uploadMenuItemImage = async (file: File, slugSource: string): Promise<string> => {
+    return uploadMenuImage(file, slugSource, "menu");
+  };
+
+  const importFinalPdfMenu = async (adminUid: string): Promise<void> => {
+    if (!db) {
+      throw new Error("Firestore is not configured.");
+    }
+
+    if (!adminUid.trim()) {
+      throw new Error("Admin session is invalid. Please sign in again.");
+    }
+
+    const multiplier = 1.2;
+    const batch = writeBatch(db);
+
+    for (const item of items) {
+      const variants = item.variants.map((variant) => ({
+        ...variant,
+        price: Math.round(variant.price * multiplier),
+      }));
+
+      const singlePrice = Math.round(item.singlePrice * multiplier);
+      const halfPrice = item.halfPrice > 0 ? Math.round(item.halfPrice * multiplier) : 0;
+      const fullPrice = item.fullPrice > 0 ? Math.round(item.fullPrice * multiplier) : 0;
+      const offerPrice = item.offerPrice > 0 ? Math.round(item.offerPrice * multiplier) : 0;
+      const displayPrice =
+        offerPrice > 0
+          ? offerPrice
+          : item.pricingModel === "half_full"
+            ? variants.find((variant) => variant.id === "half")?.price ?? halfPrice
+            : singlePrice;
+
+      batch.update(doc(db, "menu", item.id), {
+        variants,
+        singlePrice,
+        halfPrice,
+        fullPrice,
+        offerPrice,
+        price: displayPrice,
+        discountPrice: offerPrice,
+        updatedBy: adminUid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    setBusyId("import-final-menu");
+    try {
+      await batch.commit();
     } finally {
       setBusyId(null);
     }
@@ -498,5 +693,10 @@ export function useMenu(): UseMenuValue {
     renameCategory,
     setCategoryHidden,
     deleteEmptyCategory,
+    reorderCategories,
+    setCategoryImage,
+    uploadCategoryImage,
+    uploadMenuItemImage,
+    importFinalPdfMenu,
   };
 }

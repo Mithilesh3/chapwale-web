@@ -28,7 +28,7 @@ export default function AdminAuthGuard({ children }: AdminAuthGuardProps) {
   }
 
   if (!isAuthenticated) {
-    return <AuthLoadingSpinner label="Redirecting to admin login..." />;
+    return <AuthLoadingSpinner />;
   }
 
   return <>{children}</>;

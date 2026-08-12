@@ -10,6 +10,7 @@ import {
   type CustomerSort,
   type CustomerSummary,
 } from "../../../lib/admin/customers";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 import CustomerCard from "./CustomerCard";
 import CustomerFilters from "./CustomerFilters";
 import CustomerSearch from "./CustomerSearch";
@@ -72,7 +73,7 @@ export default function CustomersManagement() {
         adminUid: adminProfile?.uid ?? "",
       });
     } catch (nextError) {
-      setActionError(nextError instanceof Error ? nextError.message : "Unable to update customer status.");
+      setActionError(getSafeErrorMessage(nextError, "Unable to update customer status."));
     }
   };
 

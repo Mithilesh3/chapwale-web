@@ -79,29 +79,24 @@ export default function CartDrawer() {
         </div>
       ) : null}
 
-      <div
-        className={[
-          "fixed inset-0 z-[95] flex justify-end transition-opacity duration-300",
-          open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
-        ].join(" ")}
-        aria-hidden={!open}
-      >
-        <button
-          type="button"
-          aria-label="Close cart overlay"
-          className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-          onClick={() => setOpen(false)}
-        />
-
-        <aside
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cart-drawer-title"
-          className={[
-            "relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0d0d0d] shadow-[0_0_45px_rgba(0,0,0,0.6)] transition-transform duration-300",
-            open ? "translate-x-0" : "translate-x-full",
-          ].join(" ")}
+      {open ? (
+        <div
+          className="fixed inset-0 z-[95] flex justify-end transition-opacity duration-300 pointer-events-auto opacity-100"
+          aria-hidden={!open}
         >
+          <button
+            type="button"
+            aria-label="Close cart overlay"
+            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setOpen(false)}
+          />
+
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cart-drawer-title"
+            className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/10 bg-[#0d0d0d] shadow-[0_0_45px_rgba(0,0,0,0.6)]"
+          >
           <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
             <h2 id="cart-drawer-title" className="text-xl font-semibold text-white">
               Your Cart
@@ -129,7 +124,9 @@ export default function CartDrawer() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-white">{item.name}</p>
                     <p className="text-xs text-white/65">{item.category}</p>
-                    <p className="mt-1 text-sm font-semibold text-[#FF6B00]">₹{item.price}</p>
+                    <p className="text-xs text-white/65">Variant: {item.variantLabel}</p>
+                    <p className="mt-1 text-sm font-semibold text-[#FF6B00]">Unit: ₹{item.unitPrice.toFixed(2)}</p>
+                    <p className="text-xs text-white/65">Total: ₹{(item.unitPrice * item.quantity).toFixed(2)}</p>
                   </div>
 
                   <div className="flex flex-col items-end gap-2">
@@ -213,8 +210,9 @@ export default function CartDrawer() {
               Continue Browsing
             </button>
           </div>
-        </aside>
-      </div>
+          </aside>
+        </div>
+      ) : null}
     </>
   );
 }

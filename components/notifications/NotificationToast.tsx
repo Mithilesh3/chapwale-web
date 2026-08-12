@@ -1,11 +1,12 @@
 type NotificationToastProps = {
   message: string;
   onClose: () => void;
+  offsetPx?: number;
 };
 
-export default function NotificationToast({ message, onClose }: NotificationToastProps) {
+export default function NotificationToast({ message, onClose, offsetPx = 20 }: NotificationToastProps) {
   return (
-    <div className="pointer-events-none fixed bottom-5 right-5 z-[170] max-w-sm">
+    <div className="pointer-events-none fixed right-5 z-[170] max-w-sm" style={{ bottom: `${offsetPx}px` }}>
       <div
         className="pointer-events-auto rounded-2xl border border-[#FF6B00]/45 bg-[#FF6B00]/12 px-4 py-3 text-sm text-white shadow-[0_16px_34px_rgba(0,0,0,0.45)]"
         role="status"

@@ -11,6 +11,7 @@ import { useCoupons } from "../../../hooks/use-coupons";
 import { useAdminAuth } from "../../../hooks/use-admin-auth";
 import { filterCoupons, sortCoupons, type CouponFilter, type CouponSort } from "../../../lib/admin/coupons";
 import { toCouponFormValues, type Coupon } from "../../../lib/coupon";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type FormState = {
   open: boolean;
@@ -101,7 +102,7 @@ export default function CouponsManagement() {
         setSelectedCoupon(null);
       }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unable to delete coupon.");
+      setActionError(getSafeErrorMessage(err, "Unable to delete coupon."));
     }
   };
 
@@ -110,7 +111,7 @@ export default function CouponsManagement() {
       setActionError(null);
       await duplicateCoupon(coupon);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unable to duplicate coupon.");
+      setActionError(getSafeErrorMessage(err, "Unable to duplicate coupon."));
     }
   };
 
@@ -124,7 +125,7 @@ export default function CouponsManagement() {
       setActionError(null);
       await toggleCouponActive(coupon.id, !coupon.isActive, user.uid);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unable to update coupon status.");
+      setActionError(getSafeErrorMessage(err, "Unable to update coupon status."));
     }
   };
 

@@ -10,8 +10,8 @@ export default function MenuCta() {
     <section className="relative bg-[#090909] px-4 py-14 sm:px-6 lg:px-8" aria-labelledby="menu-cta-title">
       <div className="mx-auto w-full max-w-7xl">
         <div className="relative overflow-hidden rounded-3xl border border-[#FF6B00]/35 bg-gradient-to-br from-[#171717]/95 to-[#101010]/95 p-7 shadow-[0_20px_50px_rgba(0,0,0,0.45)] sm:p-10">
-          <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[#FF6B00]/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-28 left-1/3 h-72 w-72 rounded-full bg-[#FFC107]/10 blur-3xl" />
+          <div className="pointer-events-none absolute right-0 top-0 h-52 w-52 -translate-y-1/3 translate-x-1/4 rounded-full bg-[#FF6B00]/20 blur-3xl sm:h-64 sm:w-64" />
+          <div className="pointer-events-none absolute bottom-0 left-1/2 h-56 w-56 -translate-x-1/2 translate-y-1/3 rounded-full bg-[#FFC107]/10 blur-3xl sm:h-72 sm:w-72" />
 
           <div className="relative flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl space-y-3">
@@ -23,7 +23,7 @@ export default function MenuCta() {
               </p>
             </div>
 
-            <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:min-w-[640px]">
+            <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:min-w-[600px]">
               <Link
                 href="/menu"
                 aria-label="View full menu page"

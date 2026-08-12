@@ -9,6 +9,9 @@ type CartActionProps = {
   quantityWrapClassName: string;
   quantityButtonClassName: string;
   quantityValueClassName: string;
+  addLabel?: string;
+  decreaseLabel?: string;
+  increaseLabel?: string;
   disabled?: boolean;
   disabledLabel?: string;
 };
@@ -19,6 +22,9 @@ export default function CartAction({
   quantityWrapClassName,
   quantityButtonClassName,
   quantityValueClassName,
+  addLabel = "Add to Cart",
+  decreaseLabel = "[-]",
+  increaseLabel = "[+]",
   disabled = false,
   disabledLabel = "Out Of Stock",
 }: CartActionProps) {
@@ -39,7 +45,7 @@ export default function CartAction({
   if (quantity === 0) {
     return (
       <button type="button" onClick={add} className={addButtonClassName}>
-        Add to Cart
+        {addLabel}
       </button>
     );
   }
@@ -52,7 +58,7 @@ export default function CartAction({
         className={quantityButtonClassName}
         aria-label={`Decrease quantity of ${item.name}`}
       >
-        [-]
+        {decreaseLabel}
       </button>
       <span className={quantityValueClassName}>{quantity}</span>
       <button
@@ -61,7 +67,7 @@ export default function CartAction({
         className={quantityButtonClassName}
         aria-label={`Increase quantity of ${item.name}`}
       >
-        [+]
+        {increaseLabel}
       </button>
     </div>
   );

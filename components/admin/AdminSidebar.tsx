@@ -1,10 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import {
+  BarChart3,
+  ChefHat,
+  ClipboardList,
+  LayoutDashboard,
+  Settings,
+  Tags,
+  Users,
+  UtensilsCrossed,
+} from "lucide-react";
 
 type AdminNavItem = {
   href: string;
   label: string;
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 };
 
 type AdminSidebarProps = {
@@ -16,18 +27,18 @@ type AdminSidebarProps = {
 };
 
 const navItems: AdminNavItem[] = [
-  { href: "/admin/dashboard", label: "Dashboard" },
-  { href: "/admin/orders", label: "Orders" },
-  { href: "/admin/kitchen", label: "Kitchen" },
-  { href: "/admin/menu", label: "Menu" },
-  { href: "/admin/coupons", label: "Coupons" },
-  { href: "/admin/customers", label: "Customers" },
-  { href: "/admin/analytics", label: "Analytics" },
-  { href: "/admin/settings", label: "Settings" },
+  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/orders", label: "Orders", icon: ClipboardList },
+  { href: "/admin/kitchen", label: "Kitchen", icon: ChefHat },
+  { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
+  { href: "/admin/coupons", label: "Coupons", icon: Tags },
+  { href: "/admin/customers", label: "Customers", icon: Users },
+  { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
 
 function isActiveRoute(pathname: string, href: string): boolean {
-  return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export default function AdminSidebar({
@@ -51,18 +62,20 @@ export default function AdminSidebar({
       <nav className="space-y-2">
         {navItems.map((item) => {
           const active = isActiveRoute(pathname, item.href);
+          const Icon = item.icon;
 
           return (
             <Link
               key={item.href}
               href={item.href}
               onClick={onClose}
-              className={`block rounded-xl px-4 py-3 text-sm font-medium transition ${
+              className={`flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] ${
                 active
                   ? "bg-gradient-to-r from-[#FF6B00] to-[#E53935] text-white shadow-[0_10px_24px_rgba(255,107,0,0.28)]"
                   : "text-white/75 hover:bg-white/10 hover:text-white"
               }`}
             >
+              <Icon className="h-4 w-4" aria-hidden={true} />
               {item.label}
             </Link>
           );

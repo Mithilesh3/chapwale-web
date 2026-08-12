@@ -10,6 +10,7 @@ import SocialLinksSettings from "../../../../components/admin/settings/SocialLin
 import TaxSettingsForm from "../../../../components/admin/settings/TaxSettingsForm";
 import { useAdminAuth } from "../../../../hooks/use-admin-auth";
 import { useRestaurantSettings } from "../../../../hooks/use-restaurant-settings";
+import { getSafeErrorMessage } from "../../../../lib/auth-errors";
 
 type SaveMessage = {
   kind: "success" | "error";
@@ -84,7 +85,7 @@ export default function AdminSettingsPage() {
     } catch (nextError) {
       setMessage({
         kind: "error",
-        text: nextError instanceof Error ? nextError.message : "Unable to save settings.",
+        text: getSafeErrorMessage(nextError, "Unable to save settings."),
       });
     }
   };

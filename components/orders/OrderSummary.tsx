@@ -25,8 +25,11 @@ export default function OrderSummary({ order }: OrderSummaryProps) {
           <ul className="mt-2 space-y-2">
             {order.items.map((item) => (
               <li key={`${order.id}-${item.id}`} className="flex items-center justify-between text-sm text-white/80">
-                <span>{item.name} x {item.quantity}</span>
-                <span>{formatCurrency(item.price * item.quantity)}</span>
+                <span>
+                  {item.name}
+                  {item.variantLabel ? ` (${item.variantLabel})` : ""} x {item.quantity}
+                </span>
+                <span>{formatCurrency((item.unitPrice ?? item.price) * item.quantity)}</span>
               </li>
             ))}
           </ul>

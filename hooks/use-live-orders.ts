@@ -126,6 +126,8 @@ export function useLiveOrders(): UseLiveOrdersValue {
           adminUid,
           currentStatus,
           nextStatus,
+           paymentMethod: activeOrder.paymentMethod,
+           paymentStatus: activeOrder.paymentStatus,
         });
       } finally {
         setUpdatingOrderId(null);

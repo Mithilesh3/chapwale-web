@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCustomerAuth } from "../../hooks/use-customer-auth";
 
 type CustomerNavActionsProps = {
@@ -43,7 +43,8 @@ function getInitials(value: string): string {
 
 export default function CustomerNavActions({ mobile = false, onActionComplete }: CustomerNavActionsProps) {
   const router = useRouter();
-  const { isAuthenticated, profile, user, loading, openAuthDrawer, logout } = useCustomerAuth();
+  const pathname = usePathname();
+  const { isAuthenticated, profile, user, openAuthDrawer } = useCustomerAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
@@ -74,27 +75,29 @@ export default function CustomerNavActions({ mobile = false, onActionComplete }:
     };
   }, [menuOpen]);
 
-  const goToCheckout = () => {
-    if (isAuthenticated) {
-      router.push("/checkout");
+  const focusMenuCategories = useCallback(() => {
+    const categories = document.getElementById("menu-categories");
+    categories?.scrollIntoView({ behavior: "smooth", block: "start" });
+    categories?.focus();
+
+    const firstMenuSection = document.querySelector<HTMLElement>('[data-menu-section="true"]');
+    firstMenuSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const handleOrderNow = useCallback(() => {
+    if (pathname === "/menu") {
+      focusMenuCategories();
       onActionComplete?.();
       return;
     }
 
-    openAuthDrawer({ postLoginRedirect: "/checkout", preferredMethod: "phone" });
+    router.push("/menu#all");
     onActionComplete?.();
-  };
+  }, [focusMenuCategories, onActionComplete, pathname, router]);
 
   const openLogin = () => {
     openAuthDrawer({ preferredMethod: "phone" });
     onActionComplete?.();
-  };
-
-  const doLogout = async () => {
-    await logout();
-    setMenuOpen(false);
-    onActionComplete?.();
-    router.push("/");
   };
 
   const displayName = getDisplayName(
@@ -108,19 +111,7 @@ export default function CustomerNavActions({ mobile = false, onActionComplete }:
   if (mobile) {
     return (
       <div className="grid gap-3">
-        <Link
-          href="https://wa.me/919999999999"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-12 items-center justify-center rounded-2xl border border-[#25D366]/65 bg-[#25D366]/12 text-base font-semibold text-white transition duration-300 hover:bg-[#25D366]/22"
-          onClick={onActionComplete}
-        >
-          WhatsApp
-        </Link>
-
-        {loading ? (
-          <div className="h-12 animate-pulse rounded-2xl border border-white/15 bg-white/10" />
-        ) : isAuthenticated ? (
+        {isAuthenticated ? (
           <>
             <p className="flex items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-medium text-white">
               <span className="relative inline-flex h-7 w-7 shrink-0 overflow-hidden rounded-full border border-white/20 bg-[#1B1B1B]">
@@ -146,20 +137,6 @@ export default function CustomerNavActions({ mobile = false, onActionComplete }:
             >
               My Orders
             </Link>
-            <Link
-              href="/profile/addresses"
-              className="inline-flex h-12 items-center justify-center rounded-2xl border border-white/20 bg-white/5 text-base font-semibold text-white transition duration-300 hover:bg-white/10"
-              onClick={onActionComplete}
-            >
-              Saved Addresses
-            </Link>
-            <button
-              type="button"
-              onClick={() => void doLogout()}
-              className="inline-flex h-12 items-center justify-center rounded-2xl border border-white/20 bg-white/5 text-base font-semibold text-white transition duration-300 hover:bg-white/10"
-            >
-              Logout
-            </button>
           </>
         ) : (
           <button
@@ -173,7 +150,7 @@ export default function CustomerNavActions({ mobile = false, onActionComplete }:
 
         <button
           type="button"
-          onClick={goToCheckout}
+          onClick={handleOrderNow}
           className="inline-flex h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] text-base font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.36)] transition duration-300 hover:scale-[1.01] hover:shadow-[0_14px_30px_rgba(255,107,0,0.42)]"
         >
           Order Now
@@ -183,19 +160,9 @@ export default function CustomerNavActions({ mobile = false, onActionComplete }:
   }
 
   return (
-    <div className="hidden w-[360px] items-center justify-end gap-2 lg:flex lg:justify-self-end" ref={menuRef}>
-      <Link
-        href="https://wa.me/919999999999"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="rounded-full border border-[#25D366]/65 bg-[#25D366]/12 px-4 py-2.5 text-sm font-semibold text-white transition duration-300 hover:bg-[#25D366]/22"
-      >
-        WhatsApp
-      </Link>
+    <div className="hidden w-[300px] items-center justify-end gap-2 lg:flex lg:justify-self-end" ref={menuRef}>
 
-      {loading ? (
-        <div className="h-10 w-28 animate-pulse rounded-full border border-white/15 bg-white/10" />
-      ) : isAuthenticated ? (
+      {isAuthenticated ? (
         <div className="relative">
           <button
             type="button"
@@ -216,8 +183,6 @@ export default function CustomerNavActions({ mobile = false, onActionComplete }:
             <div className="absolute right-0 top-12 z-50 w-52 overflow-hidden rounded-2xl border border-white/10 bg-[#111111] shadow-[0_20px_38px_rgba(0,0,0,0.5)]">
               <Link href="/profile" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-sm text-white/85 transition hover:bg-white/10">My Profile</Link>
               <Link href="/my-orders" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-sm text-white/85 transition hover:bg-white/10">My Orders</Link>
-              <Link href="/profile/addresses" onClick={() => setMenuOpen(false)} className="block px-4 py-3 text-sm text-white/85 transition hover:bg-white/10">Saved Addresses</Link>
-              <button type="button" onClick={() => void doLogout()} className="block w-full px-4 py-3 text-left text-sm text-white/85 transition hover:bg-white/10">Logout</button>
             </div>
           ) : null}
         </div>
@@ -233,7 +198,7 @@ export default function CustomerNavActions({ mobile = false, onActionComplete }:
 
       <button
         type="button"
-        onClick={goToCheckout}
+        onClick={handleOrderNow}
         className="rounded-full bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_24px_rgba(255,107,0,0.34)] transition duration-300 hover:scale-[1.02] hover:shadow-[0_16px_30px_rgba(255,107,0,0.42)]"
       >
         Order Now

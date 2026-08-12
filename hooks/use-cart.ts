@@ -18,7 +18,7 @@ export function useCart() {
     }))
   );
 
-  const subtotalLabel = useMemo(() => `₹${cart.subtotal}`, [cart.subtotal]);
+  const subtotalLabel = useMemo(() => `₹${cart.subtotal.toFixed(2)}`, [cart.subtotal]);
 
   return {
     ...cart,

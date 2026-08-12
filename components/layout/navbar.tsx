@@ -15,9 +15,9 @@ type NavItem = {
 
 const NAV_ITEMS: ReadonlyArray<NavItem> = [
   { label: "Home", href: "/#home" },
-  { label: "Menu", href: "/menu#soya-classics" },
-  { label: "Offers", href: "/menu#premium-grilled" },
-  { label: "Gallery", href: "/menu#platters" },
+  { label: "Menu", href: "/menu#all" },
+  { label: "Offers", href: "/menu#all" },
+  { label: "Gallery", href: "/menu#all" },
   { label: "Contact", href: "/#contact" },
 ];
 
@@ -188,11 +188,11 @@ export default function Navbar() {
     }
 
     if (item.label === "Menu") {
-      return pathname === "/menu" && activeHash !== "#platters";
+      return pathname === "/menu";
     }
 
     if (item.label === "Gallery") {
-      return pathname === "/menu" && activeHash === "#platters";
+      return false;
     }
 
     if (item.label === "Contact") {

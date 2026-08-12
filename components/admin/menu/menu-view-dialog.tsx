@@ -70,11 +70,21 @@ export default function MenuViewDialog({ item, onClose }: MenuViewDialogProps) {
 
           <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-white/85">
             <p><span className="text-white/55">Category:</span> {item.category}</p>
-            <p className="mt-1"><span className="text-white/55">Price:</span> {formatCurrency(item.price)}</p>
-            <p className="mt-1"><span className="text-white/55">Discount Price:</span> {item.discountPrice > 0 ? formatCurrency(item.discountPrice) : "-"}</p>
+            <p className="mt-1"><span className="text-white/55">Pricing Model:</span> {item.pricingModel === "half_full" ? "Half / Full" : "Single"}</p>
+            {item.pricingModel === "half_full" ? (
+              <>
+                <p className="mt-1"><span className="text-white/55">Half Price:</span> {formatCurrency(item.halfPrice)}</p>
+                <p className="mt-1"><span className="text-white/55">Full Price:</span> {formatCurrency(item.fullPrice)}</p>
+              </>
+            ) : (
+              <p className="mt-1"><span className="text-white/55">Single Price:</span> {formatCurrency(item.singlePrice || item.price)}</p>
+            )}
+            <p className="mt-1"><span className="text-white/55">Offer Price:</span> {item.offerPrice > 0 ? formatCurrency(item.offerPrice) : "-"}</p>
+            <p className="mt-1"><span className="text-white/55">GST:</span> {item.gstRate}%</p>
             <p className="mt-1"><span className="text-white/55">Type:</span> {item.isVeg ? "Veg" : "Non-Veg"}</p>
             <p className="mt-1"><span className="text-white/55">Availability:</span> {item.isAvailable ? "In Stock" : "Out Of Stock"}</p>
-            <p className="mt-1"><span className="text-white/55">Featured:</span> {item.isFeatured ? "Yes" : "No"}</p>
+            <p className="mt-1"><span className="text-white/55">Bestseller:</span> {item.isBestSeller ? "Yes" : "No"}</p>
+            <p className="mt-1"><span className="text-white/55">Recommended:</span> {item.isRecommended ? "Yes" : "No"}</p>
             <p className="mt-1"><span className="text-white/55">Last Updated:</span> {formatDate(item.updatedAt)}</p>
           </div>
 

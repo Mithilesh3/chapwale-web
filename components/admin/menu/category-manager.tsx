@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { type MenuCategory } from "../../../lib/menu";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type CategoryManagerProps = {
   categories: MenuCategory[];
@@ -10,6 +11,9 @@ type CategoryManagerProps = {
   onRenameCategory: (categoryId: string, nextName: string) => Promise<void>;
   onToggleHidden: (categoryId: string, isHidden: boolean) => Promise<void>;
   onDeleteEmptyCategory: (categoryId: string) => Promise<void>;
+  onReorderCategories: (draggedId: string, targetId: string) => Promise<void>;
+  onSetCategoryImage: (categoryId: string, image: string) => Promise<void>;
+  onUploadCategoryImage: (categoryId: string, file: File) => Promise<void>;
 };
 
 export default function CategoryManager({
@@ -19,9 +23,13 @@ export default function CategoryManager({
   onRenameCategory,
   onToggleHidden,
   onDeleteEmptyCategory,
+  onReorderCategories,
+  onSetCategoryImage,
+  onUploadCategoryImage,
 }: CategoryManagerProps) {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [renameDraftById, setRenameDraftById] = useState<Record<string, string>>({});
+  const [imageDraftById, setImageDraftById] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   const addCategory = async () => {
@@ -30,7 +38,7 @@ export default function CategoryManager({
       await onAddCategory(newCategoryName);
       setNewCategoryName("");
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Unable to add category.");
+      setError(getSafeErrorMessage(nextError, "Unable to add category."));
     }
   };
 
@@ -45,7 +53,7 @@ export default function CategoryManager({
       setError(null);
       await onRenameCategory(category.id, draft);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Unable to rename category.");
+      setError(getSafeErrorMessage(nextError, "Unable to rename category."));
     }
   };
 
@@ -54,7 +62,7 @@ export default function CategoryManager({
       setError(null);
       await onToggleHidden(category.id, !category.isHidden);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Unable to update category visibility.");
+      setError(getSafeErrorMessage(nextError, "Unable to update category visibility."));
     }
   };
 
@@ -63,7 +71,58 @@ export default function CategoryManager({
       setError(null);
       await onDeleteEmptyCategory(category.id);
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Unable to delete category.");
+      setError(getSafeErrorMessage(nextError, "Unable to delete category."));
+    }
+  };
+
+  const moveCategory = async (currentIndex: number, direction: -1 | 1) => {
+    const nextIndex = currentIndex + direction;
+    if (nextIndex < 0 || nextIndex >= categories.length) {
+      return;
+    }
+
+    const source = categories[currentIndex];
+    const target = categories[nextIndex];
+
+    try {
+      setError(null);
+      await onReorderCategories(source.id, target.id);
+    } catch (nextError) {
+      setError(getSafeErrorMessage(nextError, "Unable to reorder categories."));
+    }
+  };
+
+  const saveImage = async (category: MenuCategory) => {
+    const draft = (imageDraftById[category.id] ?? category.image).trim();
+    if (draft === category.image) {
+      return;
+    }
+
+    try {
+      setError(null);
+      await onSetCategoryImage(category.id, draft);
+    } catch (nextError) {
+      setError(getSafeErrorMessage(nextError, "Unable to save category image."));
+    }
+  };
+
+  const uploadImage = async (category: MenuCategory, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    try {
+      setError(null);
+      await onUploadCategoryImage(category.id, file);
+      setImageDraftById((previous) => ({
+        ...previous,
+        [category.id]: "",
+      }));
+    } catch (nextError) {
+      setError(getSafeErrorMessage(nextError, "Unable to upload category image."));
+    } finally {
+      event.target.value = "";
     }
   };
 
@@ -97,7 +156,7 @@ export default function CategoryManager({
       ) : null}
 
       <div className="mt-4 space-y-2">
-        {categories.map((category) => {
+        {categories.map((category, index) => {
           const isBusy =
             busyId === `category-rename-${category.id}` ||
             busyId === `category-hide-${category.id}` ||
@@ -107,7 +166,7 @@ export default function CategoryManager({
           return (
             <div
               key={category.id}
-              className="grid grid-cols-1 gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 lg:grid-cols-[1fr_auto_auto_auto] lg:items-center"
+              className="grid grid-cols-1 gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 lg:grid-cols-[1fr_1fr_auto_auto_auto_auto_auto_auto] lg:items-center"
             >
               <input
                 value={renameDraftById[category.id] ?? category.name}
@@ -120,6 +179,37 @@ export default function CategoryManager({
                 className="h-10 rounded-lg border border-white/15 bg-[#1a1a1a] px-3 text-sm text-white outline-none focus:border-[#FF6B00]"
               />
 
+              <input
+                value={imageDraftById[category.id] ?? category.image}
+                onChange={(event) =>
+                  setImageDraftById((previous) => ({
+                    ...previous,
+                    [category.id]: event.target.value,
+                  }))
+                }
+                placeholder="https://..."
+                className="h-10 rounded-lg border border-white/15 bg-[#1a1a1a] px-3 text-sm text-white outline-none focus:border-[#FF6B00]"
+              />
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={isBusy || index === 0}
+                  onClick={() => void moveCategory(index, -1)}
+                  className="inline-flex h-10 items-center justify-center rounded-lg border border-white/20 px-2.5 text-xs font-semibold text-white transition hover:border-[#FF6B00] disabled:opacity-60"
+                >
+                  Up
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy || index === categories.length - 1}
+                  onClick={() => void moveCategory(index, 1)}
+                  className="inline-flex h-10 items-center justify-center rounded-lg border border-white/20 px-2.5 text-xs font-semibold text-white transition hover:border-[#FF6B00] disabled:opacity-60"
+                >
+                  Down
+                </button>
+              </div>
+
               <button
                 type="button"
                 disabled={isBusy}
@@ -128,6 +218,25 @@ export default function CategoryManager({
               >
                 Rename
               </button>
+
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void saveImage(category)}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-white/20 px-3 text-xs font-semibold text-white transition hover:border-[#FF6B00] disabled:opacity-60"
+              >
+                Save Image
+              </button>
+
+              <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-white/20 px-3 text-xs font-semibold text-white transition hover:border-[#FF6B00]">
+                Upload
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => void uploadImage(category, event)}
+                  className="sr-only"
+                />
+              </label>
 
               <button
                 type="button"

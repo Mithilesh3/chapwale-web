@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="Veg Burger / Cheese">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7A3D1E"/>
+      <stop offset="100%" stop-color="#B4682E"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <circle cx="1000" cy="120" r="220" fill="rgba(255,255,255,0.08)"/>
+  <circle cx="220" cy="700" r="260" fill="rgba(0,0,0,0.08)"/>
+  <rect x="220" y="180" width="420" height="320" rx="36" fill="rgba(255,255,255,0.14)"/>
+  <path d="M300 360c0-50 58-90 130-90s130 40 130 90H300z" fill="#e4a455"/><rect x="300" y="360" width="260" height="28" rx="14" fill="#86a34c"/><rect x="305" y="388" width="250" height="30" rx="12" fill="#6d3d23"/><rect x="300" y="418" width="260" height="36" rx="18" fill="#e0a45a"/>
+  <text x="700" y="320" fill="#fff" font-size="62" font-family="Segoe UI, Arial, sans-serif" font-weight="700">Veg Burger / Cheese</text>
+  <text x="700" y="390" fill="#F2CD85" font-size="34" font-family="Segoe UI, Arial, sans-serif" font-weight="600">sandwich burger</text>
+</svg>

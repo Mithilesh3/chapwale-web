@@ -2,9 +2,17 @@ import { type OrderStatus } from "../lib/order-status";
 
 export type CustomerOrderItem = {
   id: string;
+  menuItemId?: string;
   name: string;
   image: string;
+  categoryId?: string;
   category: string;
+  pricingModel?: "single" | "half_full";
+  variantId?: "single" | "half" | "full";
+  variantLabel?: string;
+  unitPrice?: number;
+  lineTotal?: number;
+  gstRate?: number;
   price: number;
   quantity: number;
 };

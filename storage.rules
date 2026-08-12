@@ -6,7 +6,11 @@ service firebase.storage {
     }
 
     function isAdmin() {
-      return signedIn() && request.auth.token.admin == true;
+      let adminRole = firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.role;
+      return signedIn()
+        && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+        && (adminRole == "admin" || adminRole == "ADMIN" || adminRole == "Admin")
+        && firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.active == true;
     }
 
     match /settings/restaurant/{allPaths=**} {

@@ -1,9 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import CategorySelect from "./category-select";
-import ImageUploader from "./image-uploader";
 import PriceInput from "./price-input";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 import {
   initialMenuFormValues,
   slugify,
@@ -16,32 +17,34 @@ type MenuFormProps = {
   open: boolean;
   mode: "create" | "edit";
   initialValues?: MenuFormValues;
-  initialImage?: string;
   categories: MenuCategory[];
   onClose: () => void;
   onCreateCategory: (name: string) => Promise<void>;
-  onSubmit: (payload: { values: MenuFormValues; imageFile: File | null }) => Promise<void>;
+  onUploadImage: (file: File, slugSource: string) => Promise<string>;
+  onSubmit: (payload: { values: MenuFormValues }) => Promise<void>;
 };
 
 export default function MenuForm({
   open,
   mode,
   initialValues,
-  initialImage = "",
   categories,
   onClose,
   onCreateCategory,
+  onUploadImage,
   onSubmit,
 }: MenuFormProps) {
   const [values, setValues] = useState<MenuFormValues>(initialValues ?? initialMenuFormValues);
-  const [errors, setErrors] = useState<Partial<Record<keyof MenuFormValues | "image", string>>>({});
-  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<keyof MenuFormValues, string>>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   if (!open) {
     return null;
   }
+
+  const previewImage = values.image.trim().length > 0 ? values.image.trim() : "/images/branding/image.png";
 
   const setField = <K extends keyof MenuFormValues>(field: K, value: MenuFormValues[K]) => {
     setValues((previous) => ({
@@ -61,27 +64,40 @@ export default function MenuForm({
     event.preventDefault();
 
     const validation = validateMenuForm(values);
-    const imageError = !imageFile && !initialImage ? "Image is required." : undefined;
-    const nextErrors = {
-      ...validation,
-      image: imageError,
-    };
+    setErrors(validation);
 
-    setErrors(nextErrors);
-
-    if (Object.keys(validation).length > 0 || imageError) {
+    if (Object.keys(validation).length > 0) {
       return;
     }
 
     try {
       setIsSubmitting(true);
       setSubmitError(null);
-      await onSubmit({ values, imageFile });
+      await onSubmit({ values });
       onClose();
     } catch (nextError) {
-      setSubmitError(nextError instanceof Error ? nextError.message : "Unable to save menu item.");
+      setSubmitError(getSafeErrorMessage(nextError, "Unable to save menu item."));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    try {
+      setIsUploadingImage(true);
+      setSubmitError(null);
+      const uploadedUrl = await onUploadImage(file, values.slug || values.name || "menu-item");
+      setField("image", uploadedUrl);
+    } catch (nextError) {
+      setSubmitError(getSafeErrorMessage(nextError, "Unable to upload image."));
+    } finally {
+      setIsUploadingImage(false);
+      event.target.value = "";
     }
   };
 
@@ -112,12 +128,41 @@ export default function MenuForm({
         </div>
 
         <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
-          <ImageUploader
-            imageFile={imageFile}
-            existingImage={initialImage}
-            onFileChange={setImageFile}
-            error={errors.image}
-          />
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#171717] p-3">
+            <div className="relative h-44 w-full overflow-hidden rounded-xl border border-white/10 bg-[#0f0f0f]">
+              <Image
+                src={previewImage}
+                alt="Menu item preview"
+                fill
+                sizes="(max-width: 1024px) 100vw, 640px"
+                className="object-cover"
+              />
+            </div>
+            <p className="mt-2 text-xs text-white/60">Image preview updates as you type the image URL/path.</p>
+          </div>
+
+          <label className="block space-y-2">
+            <span className="text-sm font-medium text-white/85">Image URL / Path</span>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                value={values.image}
+                onChange={(event) => setField("image", event.target.value)}
+                placeholder="/images/menu/butter-masala-chaap.jpg"
+                className="h-11 flex-1 rounded-xl border border-white/15 bg-[#1a1a1a] px-3.5 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-[#FF6B00]"
+              />
+              <label className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border border-white/20 px-4 text-sm font-semibold text-white transition hover:border-[#FF6B00]">
+                {isUploadingImage ? "Uploading..." : "Upload"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  disabled={isUploadingImage}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+            <p className="text-xs text-white/55">Leave blank to use the default placeholder image.</p>
+          </label>
 
           <label className="block space-y-2">
             <span className="text-sm font-medium text-white/85">Name</span>
@@ -161,25 +206,74 @@ export default function MenuForm({
 
           <CategorySelect
             categories={categories}
-            value={values.category}
-            onChange={(nextValue) => setField("category", nextValue)}
+            value={values.categoryId}
+            onChange={({ categoryId, categoryName }) => {
+              setField("categoryId", categoryId);
+              setField("category", categoryName);
+            }}
             onCreateCategory={onCreateCategory}
             error={errors.category}
           />
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="block space-y-2">
+            <span className="text-sm font-medium text-white/85">Pricing Model</span>
+            <select
+              value={values.pricingModel}
+              onChange={(event) => setField("pricingModel", event.target.value as MenuFormValues["pricingModel"])}
+              className="h-11 w-full rounded-xl border border-white/15 bg-[#1a1a1a] px-3.5 text-sm text-white outline-none transition focus:border-[#FF6B00]"
+            >
+              <option value="single">Single Price</option>
+              <option value="half_full">Half / Full Variants</option>
+            </select>
+          </label>
+
+          {values.pricingModel === "single" ? (
             <PriceInput
-              label="Price"
-              value={values.price}
-              onChange={(nextValue) => setField("price", nextValue)}
-              error={errors.price}
+              label="Single Price"
+              value={values.singlePrice}
+              onChange={(nextValue) => setField("singlePrice", nextValue)}
+              error={errors.singlePrice}
               min={1}
             />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <PriceInput
+                label="Half Price"
+                value={values.halfPrice}
+                onChange={(nextValue) => setField("halfPrice", nextValue)}
+                error={errors.halfPrice}
+                min={1}
+              />
+              <PriceInput
+                label="Full Price"
+                value={values.fullPrice}
+                onChange={(nextValue) => setField("fullPrice", nextValue)}
+                error={errors.fullPrice}
+                min={1}
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <PriceInput
-              label="Discount Price"
-              value={values.discountPrice}
-              onChange={(nextValue) => setField("discountPrice", nextValue)}
-              error={errors.discountPrice}
+              label="Offer Price"
+              value={values.offerPrice}
+              onChange={(nextValue) => setField("offerPrice", nextValue)}
+              error={errors.offerPrice}
+              min={0}
+            />
+            <PriceInput
+              label="Discount %"
+              value={values.discountPercent}
+              onChange={(nextValue) => setField("discountPercent", nextValue)}
+              error={errors.discountPercent}
+              min={0}
+            />
+            <PriceInput
+              label="GST %"
+              value={values.gstRate}
+              onChange={(nextValue) => setField("gstRate", nextValue)}
+              error={errors.gstRate}
               min={0}
             />
           </div>
@@ -200,15 +294,15 @@ export default function MenuForm({
             </label>
 
             <label className="block space-y-2">
-              <span className="text-sm font-medium text-white/85">Display Order</span>
+              <span className="text-sm font-medium text-white/85">Sort Order</span>
               <input
                 type="number"
                 min={0}
-                value={values.displayOrder}
-                onChange={(event) => setField("displayOrder", event.target.value)}
+                value={values.sortOrder}
+                onChange={(event) => setField("sortOrder", event.target.value)}
                 className="h-11 w-full rounded-xl border border-white/15 bg-[#1a1a1a] px-3.5 text-sm text-white outline-none transition focus:border-[#FF6B00]"
               />
-              {errors.displayOrder ? <p className="text-xs text-red-300">{errors.displayOrder}</p> : null}
+              {errors.sortOrder ? <p className="text-xs text-red-300">{errors.sortOrder}</p> : null}
             </label>
           </div>
 
@@ -280,7 +374,25 @@ export default function MenuForm({
               Featured
             </label>
 
-            <fieldset className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/85 sm:col-span-2">
+            <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/85">
+              <input
+                type="checkbox"
+                checked={values.isBestSeller}
+                onChange={(event) => setField("isBestSeller", event.target.checked)}
+              />
+              Bestseller
+            </label>
+
+            <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/85">
+              <input
+                type="checkbox"
+                checked={values.isRecommended}
+                onChange={(event) => setField("isRecommended", event.target.checked)}
+              />
+              Recommended
+            </label>
+
+            <fieldset className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/85 sm:col-span-1">
               <legend className="px-1 text-xs uppercase tracking-[0.12em] text-white/55">Availability</legend>
               <div className="mt-1 flex flex-wrap gap-4">
                 <label className="inline-flex items-center gap-2">

@@ -4,9 +4,9 @@ import { Camera, Clock3, Globe, Mail, MapPin, Phone, MessageCircle } from "lucid
 
 const quickLinks = [
   { label: "Home", href: "/#home" },
-  { label: "Menu", href: "/menu#soya-classics" },
-  { label: "Offers", href: "/menu#premium-grilled" },
-  { label: "Gallery", href: "/menu#platters" },
+  { label: "Menu", href: "/menu#menu-categories" },
+  { label: "Offers", href: "/menu#menu-categories" },
+  { label: "Gallery", href: "/menu#menu-categories" },
   { label: "Contact", href: "/#contact" },
 ] as const;
 

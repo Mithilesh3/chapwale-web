@@ -7,6 +7,7 @@ import {
   validateCouponForm,
   type CouponFormValues,
 } from "../../../lib/coupon";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type CouponFormProps = {
   open: boolean;
@@ -75,7 +76,7 @@ export default function CouponForm({ open, initialValues, mode, onClose, onSubmi
       await onSubmit(values, bannerFile);
       onClose();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Unable to save coupon.");
+      setSubmitError(getSafeErrorMessage(error, "Unable to save coupon."));
     } finally {
       setSubmitting(false);
     }

@@ -1,6 +1,7 @@
 import { Timestamp, type DocumentData, type QueryDocumentSnapshot } from "firebase/firestore";
 import { normalizeOrderStatus, type OrderStatus } from "./order-status";
 import { type CustomerOrder, type CustomerOrderItem, type OrderBucket } from "../types/my-order";
+import { readStoredPaymentMethod } from "./payment";
 
 const currentStatuses: ReadonlyArray<OrderStatus> = [
   "Pending",
@@ -32,29 +33,42 @@ function parseItems(value: unknown): CustomerOrderItem[] {
     return [];
   }
 
-  return value
-    .map((item) => {
-      if (typeof item !== "object" || item === null) {
-        return null;
-      }
+  const parsed: CustomerOrderItem[] = [];
 
-      const candidate = item as Record<string, unknown>;
-      const id = typeof candidate.id === "string" ? candidate.id : "";
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
 
-      if (!id) {
-        return null;
-      }
+    const candidate = item as Record<string, unknown>;
+    const id = typeof candidate.id === "string" ? candidate.id : "";
 
-      return {
-        id,
-        name: typeof candidate.name === "string" ? candidate.name : "Item",
-        image: typeof candidate.image === "string" ? candidate.image : "",
-        category: typeof candidate.category === "string" ? candidate.category : "",
-        price: parseNumber(candidate.price),
-        quantity: Math.max(0, parseNumber(candidate.quantity)),
-      } satisfies CustomerOrderItem;
-    })
-    .filter((item): item is CustomerOrderItem => item !== null);
+    if (!id) {
+      continue;
+    }
+
+    parsed.push({
+      id,
+      menuItemId: typeof candidate.menuItemId === "string" ? candidate.menuItemId : id,
+      name: typeof candidate.name === "string" ? candidate.name : "Item",
+      image: typeof candidate.image === "string" ? candidate.image : "",
+      categoryId: typeof candidate.categoryId === "string" ? candidate.categoryId : "",
+      category: typeof candidate.category === "string" ? candidate.category : "",
+      pricingModel: candidate.pricingModel === "half_full" ? "half_full" : "single",
+      variantId:
+        candidate.variantId === "half" || candidate.variantId === "full" || candidate.variantId === "single"
+          ? candidate.variantId
+          : "single",
+      variantLabel: typeof candidate.variantLabel === "string" ? candidate.variantLabel : "Single",
+      unitPrice: parseNumber(candidate.unitPrice ?? candidate.price),
+      lineTotal: parseNumber(candidate.lineTotal),
+      gstRate: parseNumber(candidate.gstRate),
+      price: parseNumber(candidate.price),
+      quantity: Math.max(0, parseNumber(candidate.quantity)),
+    });
+  }
+
+  return parsed;
 }
 
 function extractCustomerUid(data: Record<string, unknown>): string {
@@ -86,7 +100,7 @@ export function mapCustomerOrder(snapshot: QueryDocumentSnapshot<DocumentData>):
     gst: parseNumber(data.gst),
     deliveryCharge: parseNumber(data.deliveryCharge),
     grandTotal: parseNumber(data.grandTotal),
-    paymentMethod: typeof data.paymentMethod === "string" ? data.paymentMethod : "-",
+    paymentMethod: readStoredPaymentMethod(data.paymentMethod),
     paymentStatus: typeof data.paymentStatus === "string" ? data.paymentStatus : "Pending",
     orderStatus: normalizeOrderStatus(data.orderStatus),
     deliveryAddress: typeof data.deliveryAddress === "string" ? data.deliveryAddress : "",
@@ -147,7 +161,7 @@ export function getStatusClass(status: OrderStatus): string {
   }
 
   if (status === "Ready") {
-    return "border-fuchsia-300/40 bg-fuchsia-300/15 text-fuchsia-100";
+    return "border-purple-300/40 bg-purple-300/15 text-purple-100";
   }
 
   if (status === "Out for Delivery") {

@@ -96,6 +96,8 @@ export function useAdminOrderDetails(orderId: string): UseAdminOrderDetailsValue
           adminUid,
           currentStatus: order.orderStatus,
           nextStatus,
+          paymentMethod: order.paymentMethod,
+          paymentStatus: order.paymentStatus,
         });
       } finally {
         setUpdating(false);

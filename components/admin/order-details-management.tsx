@@ -11,8 +11,23 @@ import {
   statusActionLabel,
 } from "../../lib/admin/order-details";
 import { formatOrderCurrency, formatOrderDateTime } from "../../lib/admin/orders";
+import { getSafeErrorMessage } from "../../lib/auth-errors";
 import { type OrderStatus } from "../../lib/order-status";
 import StatusBadge from "./StatusBadge";
+
+function PaymentMethodBadge({ value }: { value: string }) {
+  const normalized = value.trim().toUpperCase();
+
+  if (normalized === "ONLINE") {
+    return <span className="inline-flex rounded-full border border-sky-300/45 bg-sky-300/12 px-2.5 py-1 text-xs font-semibold text-sky-100">ONLINE</span>;
+  }
+
+  if (normalized === "COD") {
+    return <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-300/12 px-2.5 py-1 text-xs font-semibold text-amber-100">COD</span>;
+  }
+
+  return <span className="inline-flex rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-xs font-semibold text-white/80">{normalized || "UNKNOWN"}</span>;
+}
 
 type OrderDetailsManagementProps = {
   orderId: string;
@@ -94,7 +109,7 @@ export default function OrderDetailsManagement({ orderId }: OrderDetailsManageme
       setActionError(null);
       await updateStatus(nextStatus, user?.uid ?? "");
     } catch (nextError) {
-      setActionError(nextError instanceof Error ? nextError.message : "Unable to update order status.");
+      setActionError(getSafeErrorMessage(nextError, "Unable to update order status."));
     }
   };
 
@@ -127,7 +142,10 @@ export default function OrderDetailsManagement({ orderId }: OrderDetailsManageme
             <DetailsRow label="Landmark" value={order.landmark} />
             <DetailsRow label="Delivery Instructions" value={order.deliveryInstructions} />
             <DetailsRow label="Order Type" value={order.orderType} />
-            <DetailsRow label="Payment Method" value={order.paymentMethod} />
+            <div className="flex items-center gap-2 text-sm text-white/80">
+              <span className="text-white/55">Payment Method:</span>
+              <PaymentMethodBadge value={order.paymentMethod} />
+            </div>
             <DetailsRow label="Razorpay Transaction ID" value={order.transactionId ?? "-"} />
           </div>
 

@@ -57,7 +57,7 @@ export default function MenuTable({
             <th className="px-4 py-3 font-medium">Name</th>
             <th className="px-4 py-3 font-medium">Category</th>
             <th className="px-4 py-3 font-medium">Price</th>
-            <th className="px-4 py-3 font-medium">Discount Price</th>
+            <th className="px-4 py-3 font-medium">Offer Price</th>
             <th className="px-4 py-3 font-medium">Veg / Non-Veg</th>
             <th className="px-4 py-3 font-medium">Available</th>
             <th className="px-4 py-3 font-medium">Featured</th>
@@ -88,9 +88,16 @@ export default function MenuTable({
               </td>
               <td className="px-4 py-3">{item.category}</td>
               <td className="px-4 py-3">
-                <p className="font-semibold text-white">{formatCurrency(item.price)}</p>
+                {item.pricingModel === "half_full" ? (
+                  <div className="space-y-0.5">
+                    <p className="text-xs text-white/60">Half: {formatCurrency(item.halfPrice)}</p>
+                    <p className="text-xs text-white/60">Full: {formatCurrency(item.fullPrice)}</p>
+                  </div>
+                ) : (
+                  <p className="font-semibold text-white">{formatCurrency(item.singlePrice || item.price)}</p>
+                )}
               </td>
-              <td className="px-4 py-3">{item.discountPrice > 0 ? formatCurrency(item.discountPrice) : "-"}</td>
+              <td className="px-4 py-3">{item.offerPrice > 0 ? formatCurrency(item.offerPrice) : "-"}</td>
               <td className="px-4 py-3">{item.isVeg ? "Veg" : "Non-Veg"}</td>
               <td className="px-4 py-3">
                 <AvailabilityToggle
@@ -106,7 +113,7 @@ export default function MenuTable({
                   onToggle={(nextValue) => onToggleFeatured(item, nextValue)}
                 />
               </td>
-              <td className="px-4 py-3">{item.displayOrder}</td>
+              <td className="px-4 py-3">{item.sortOrder}</td>
               <td className="px-4 py-3">{formatDate(item.updatedAt)}</td>
               <td className="px-4 py-3">
                 <div className="flex gap-2">

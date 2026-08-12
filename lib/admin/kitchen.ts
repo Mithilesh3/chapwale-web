@@ -5,6 +5,7 @@ import {
   orderBy,
   query,
   collection,
+  Timestamp,
   serverTimestamp,
   updateDoc,
   type Firestore,
@@ -19,6 +20,7 @@ export type KitchenOrderStatus = "Accepted" | "Preparing" | "Ready";
 export type KitchenOrderItem = {
   id: string;
   name: string;
+  variantLabel?: string;
   quantity: number;
 };
 
@@ -82,26 +84,29 @@ function parseItems(value: unknown): KitchenOrderItem[] {
     return [];
   }
 
-  return value
-    .map((item) => {
-      if (typeof item !== "object" || item === null) {
-        return null;
-      }
+  const parsed: KitchenOrderItem[] = [];
 
-      const candidate = item as Record<string, unknown>;
-      const id = typeof candidate.id === "string" ? candidate.id : "";
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
 
-      if (!id) {
-        return null;
-      }
+    const candidate = item as Record<string, unknown>;
+    const id = typeof candidate.id === "string" ? candidate.id : "";
 
-      return {
-        id,
-        name: typeof candidate.name === "string" ? candidate.name : "Item",
-        quantity: Math.max(0, parseNumber(candidate.quantity)),
-      } satisfies KitchenOrderItem;
-    })
-    .filter((item): item is KitchenOrderItem => item !== null);
+    if (!id) {
+      continue;
+    }
+
+    parsed.push({
+      id,
+      name: typeof candidate.name === "string" ? candidate.name : "Item",
+      variantLabel: typeof candidate.variantLabel === "string" ? candidate.variantLabel : "",
+      quantity: Math.max(0, parseNumber(candidate.quantity)),
+    });
+  }
+
+  return parsed;
 }
 
 function statusToKitchenStatus(status: OrderStatus): KitchenOrderStatus | null {
@@ -244,7 +249,7 @@ export async function updateKitchenOrderStatus(params: {
     updatedAt: serverTimestamp(),
     statusHistory: arrayUnion({
       status: nextStatus,
-      time: serverTimestamp(),
+      time: Timestamp.now(),
       updatedBy: adminUid,
     }),
   });

@@ -25,9 +25,17 @@ export type OrderType = "Delivery" | "Pickup" | "Unknown";
 
 export type OrderItem = {
   id: string;
+  menuItemId?: string;
   name: string;
   image: string;
+  categoryId?: string;
   category: string;
+  pricingModel?: "single" | "half_full";
+  variantId?: "single" | "half" | "full";
+  variantLabel?: string;
+  unitPrice?: number;
+  lineTotal?: number;
+  gstRate?: number;
   price: number;
   quantity: number;
 };
@@ -123,29 +131,42 @@ function parseItems(value: unknown): OrderItem[] {
     return [];
   }
 
-  return value
-    .map((item) => {
-      if (typeof item !== "object" || item === null) {
-        return null;
-      }
+  const parsed: OrderItem[] = [];
 
-      const candidate = item as Record<string, unknown>;
-      const id = typeof candidate.id === "string" ? candidate.id : "";
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
 
-      if (!id) {
-        return null;
-      }
+    const candidate = item as Record<string, unknown>;
+    const id = typeof candidate.id === "string" ? candidate.id : "";
 
-      return {
-        id,
-        name: typeof candidate.name === "string" ? candidate.name : "Unnamed item",
-        image: typeof candidate.image === "string" ? candidate.image : "",
-        category: typeof candidate.category === "string" ? candidate.category : "",
-        price: parseNumber(candidate.price),
-        quantity: parseNumber(candidate.quantity),
-      };
-    })
-    .filter((item): item is OrderItem => item !== null);
+    if (!id) {
+      continue;
+    }
+
+    parsed.push({
+      id,
+      menuItemId: typeof candidate.menuItemId === "string" ? candidate.menuItemId : id,
+      name: typeof candidate.name === "string" ? candidate.name : "Unnamed item",
+      image: typeof candidate.image === "string" ? candidate.image : "",
+      categoryId: typeof candidate.categoryId === "string" ? candidate.categoryId : "",
+      category: typeof candidate.category === "string" ? candidate.category : "",
+      pricingModel: candidate.pricingModel === "half_full" ? "half_full" : "single",
+      variantId:
+        candidate.variantId === "half" || candidate.variantId === "full" || candidate.variantId === "single"
+          ? candidate.variantId
+          : "single",
+      variantLabel: typeof candidate.variantLabel === "string" ? candidate.variantLabel : "Single",
+      unitPrice: parseNumber(candidate.unitPrice ?? candidate.price),
+      lineTotal: parseNumber(candidate.lineTotal),
+      gstRate: parseNumber(candidate.gstRate),
+      price: parseNumber(candidate.price),
+      quantity: parseNumber(candidate.quantity),
+    });
+  }
+
+  return parsed;
 }
 
 function mapOrder(snapshot: QueryDocumentSnapshot<DocumentData>): AdminOrderRecord {

@@ -78,8 +78,23 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(isRuntimeReady);
   const [drawerState, setDrawerState] = useState<DrawerState>(initialDrawerState);
 
-  const loadProfile = useCallback(async (uid: string) => {
-    const nextProfile = await getCustomerProfile(uid);
+  const loadProfile = useCallback(async (uid: string, authUser?: User | null) => {
+    let nextProfile = await getCustomerProfile(uid);
+
+    const normalizedAuthPhone = normalizeIndianPhone(authUser?.phoneNumber ?? "");
+    const hasProfilePhone = Boolean(nextProfile?.phone && nextProfile.phone.trim().length > 0);
+
+    if (authUser && normalizedAuthPhone && !hasProfilePhone) {
+      await ensureCustomerProfileFromAuthUser({
+        uid: authUser.uid,
+        phone: normalizedAuthPhone,
+        name: authUser.displayName ?? nextProfile?.fullName ?? "",
+        email: authUser.email ?? nextProfile?.email ?? "",
+        photoURL: authUser.photoURL ?? nextProfile?.photoURL ?? "",
+      });
+
+      nextProfile = await getCustomerProfile(uid);
+    }
 
     if (nextProfile && nextProfile.isProfileComplete) {
       await updateCustomerLastLogin(uid);
@@ -112,7 +127,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
         email: nextUser.email ?? "",
         photoURL: nextUser.photoURL ?? "",
       })
-        .then(() => loadProfile(nextUser.uid))
+        .then(() => loadProfile(nextUser.uid, nextUser))
         .catch(() => {
           setProfile(null);
         })
@@ -149,7 +164,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    await loadProfile(user.uid);
+    await loadProfile(user.uid, user);
   }, [loadProfile, user]);
 
   const handleAuthSuccess = useCallback(
@@ -161,7 +176,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       authMethod: "phone" | "email";
     }) => {
       await createOrUpdateCustomerProfile(payload);
-      await loadProfile(payload.uid);
+      await loadProfile(payload.uid, user);
 
       setDrawerState((previous) => {
         const redirect = previous.postLoginRedirect;
@@ -173,7 +188,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
         return initialDrawerState;
       });
     },
-    [loadProfile, router]
+    [loadProfile, router, user]
   );
 
   const contextValue = useMemo<CustomerAuthContextValue>(

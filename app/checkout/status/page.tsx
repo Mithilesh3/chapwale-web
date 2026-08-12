@@ -8,6 +8,37 @@ import Footer from "../../../components/layout/footer";
 import OrderStatusTracker from "../../../components/cart/order-status-tracker";
 import { NAVBAR_TOTAL_OFFSET_PX } from "../../../components/layout/navbar-constants";
 
+type TrackFormErrors = {
+  orderNumber?: string;
+  phoneNumber?: string;
+};
+
+function normalizeOrderInput(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+function normalizePhoneInput(value: string): string {
+  return value.replace(/\D/g, "").slice(0, 10);
+}
+
+function validateTrackingInputs(orderNumber: string, phoneNumber: string): TrackFormErrors {
+  const errors: TrackFormErrors = {};
+  const normalizedOrder = normalizeOrderInput(orderNumber);
+  const normalizedPhone = normalizePhoneInput(phoneNumber);
+
+  if (!normalizedOrder) {
+    errors.orderNumber = "Order ID is required.";
+  } else if (!/^[A-Z0-9-]{4,32}$/.test(normalizedOrder)) {
+    errors.orderNumber = "Enter a valid Order ID (letters, numbers, hyphen).";
+  }
+
+  if (phoneNumber.trim().length > 0 && normalizedPhone.length !== 10) {
+    errors.phoneNumber = "Enter a valid 10-digit phone number.";
+  }
+
+  return errors;
+}
+
 function PageSkeleton() {
   return (
     <>
@@ -32,15 +63,27 @@ function PageSkeleton() {
 
 function OrderStatusPageContent() {
   const searchParams = useSearchParams();
-  const [orderNumber, setOrderNumber] = useState(searchParams.get("order") ?? "");
+  const initialOrderNumber = normalizeOrderInput(searchParams.get("order") ?? "");
+
+  const [orderNumber, setOrderNumber] = useState(initialOrderNumber);
   const [phoneNumber, setPhoneNumber] = useState("");
-  const [trackingOrderNumber, setTrackingOrderNumber] = useState(searchParams.get("order") ?? "");
+  const [trackingOrderNumber, setTrackingOrderNumber] = useState(initialOrderNumber);
   const [trackingPhoneNumber, setTrackingPhoneNumber] = useState("");
+  const [searchNonce, setSearchNonce] = useState(initialOrderNumber ? 1 : 0);
+  const [errors, setErrors] = useState<TrackFormErrors>({});
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setTrackingOrderNumber(orderNumber.trim().toUpperCase());
-    setTrackingPhoneNumber(phoneNumber);
+
+    const nextErrors = validateTrackingInputs(orderNumber, phoneNumber);
+    setErrors(nextErrors);
+    if (nextErrors.orderNumber || nextErrors.phoneNumber) {
+      return;
+    }
+
+    setTrackingOrderNumber(normalizeOrderInput(orderNumber));
+    setTrackingPhoneNumber(normalizePhoneInput(phoneNumber));
+    setSearchNonce((current) => current + 1);
   };
 
   return (
@@ -68,7 +111,12 @@ function OrderStatusPageContent() {
               <input
                 id="track-order-number"
                 value={orderNumber}
-                onChange={(event) => setOrderNumber(event.target.value.toUpperCase())}
+                onChange={(event) => {
+                  setOrderNumber(event.target.value.toUpperCase());
+                  if (errors.orderNumber) {
+                    setErrors((current) => ({ ...current, orderNumber: undefined }));
+                  }
+                }}
                 placeholder="Order number (e.g. CW100001)"
                 autoCapitalize="characters"
                 className="h-11 rounded-xl border border-white/15 bg-[#101010] px-3.5 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-[#FF6B00]"
@@ -77,7 +125,12 @@ function OrderStatusPageContent() {
               <input
                 id="track-phone-number"
                 value={phoneNumber}
-                onChange={(event) => setPhoneNumber(event.target.value)}
+                onChange={(event) => {
+                  setPhoneNumber(event.target.value);
+                  if (errors.phoneNumber) {
+                    setErrors((current) => ({ ...current, phoneNumber: undefined }));
+                  }
+                }}
                 placeholder="Phone number used in order"
                 type="tel"
                 inputMode="numeric"
@@ -92,8 +145,23 @@ function OrderStatusPageContent() {
               </button>
             </form>
 
+            {errors.orderNumber || errors.phoneNumber ? (
+              <div className="mt-3 space-y-2">
+                {errors.orderNumber ? (
+                  <p className="rounded-xl border border-rose-400/40 bg-rose-500/12 px-3.5 py-2 text-sm text-rose-100">{errors.orderNumber}</p>
+                ) : null}
+                {errors.phoneNumber ? (
+                  <p className="rounded-xl border border-rose-400/40 bg-rose-500/12 px-3.5 py-2 text-sm text-rose-100">{errors.phoneNumber}</p>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="mt-6">
-              <OrderStatusTracker orderNumber={trackingOrderNumber} customerPhoneFilter={trackingPhoneNumber} />
+              <OrderStatusTracker
+                orderNumber={trackingOrderNumber}
+                customerPhoneFilter={trackingPhoneNumber}
+                searchNonce={searchNonce}
+              />
             </div>
           </article>
         </div>

@@ -6,11 +6,74 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return signedIn() && request.auth.token.admin == true;
+      let adminRole = get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role;
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && (adminRole == "admin" || adminRole == "ADMIN" || adminRole == "Admin")
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
     }
 
     function isSelf(uid) {
       return signedIn() && request.auth.uid == uid;
+    }
+
+    function validOrderCreateRequest() {
+      return request.resource.data.orderNumber is string
+        && request.resource.data.orderStatus in ["PENDING", "Pending"]
+        && request.resource.data.paymentMethod in ["COD", "ONLINE"]
+        && (
+          (request.resource.data.paymentMethod == "COD" && request.resource.data.paymentStatus == "PENDING") ||
+          (request.resource.data.paymentMethod == "ONLINE" && request.resource.data.paymentStatus == "PAID")
+        );
+    }
+
+    function validCustomerOrderCancelUpdate() {
+      return resource.data.orderStatus in ["PENDING", "Pending"]
+        && request.resource.data.orderStatus in ["Cancelled", "CANCELLED"]
+        && request.resource.data.customerUid == resource.data.customerUid
+        && request.resource.data.diff(resource.data).changedKeys().hasOnly(["orderStatus", "updatedAt"]);
+    }
+
+    function validCustomerSelfCreate(uid) {
+      return request.resource.data.uid == uid
+        && request.resource.data.authMethod in ["phone", "email"]
+        && request.resource.data.isBlocked == false
+        && request.resource.data.totalOrders == 0
+        && request.resource.data.totalSpent == 0
+        && request.resource.data.keys().hasOnly([
+          "uid",
+          "name",
+          "fullName",
+          "phone",
+          "email",
+          "photoURL",
+          "authMethod",
+          "isBlocked",
+          "totalOrders",
+          "totalSpent",
+          "isProfileComplete",
+          "createdAt",
+          "lastLogin",
+          "updatedAt"
+        ]);
+    }
+
+    function validCustomerSelfUpdate(uid) {
+      return request.resource.data.uid == uid
+        && request.resource.data.isBlocked == resource.data.isBlocked
+        && request.resource.data.totalOrders == resource.data.totalOrders
+        && request.resource.data.totalSpent == resource.data.totalSpent
+        && request.resource.data.diff(resource.data).changedKeys().hasOnly([
+          "name",
+          "fullName",
+          "phone",
+          "email",
+          "photoURL",
+          "authMethod",
+          "isProfileComplete",
+          "lastLogin",
+          "updatedAt"
+        ]);
     }
 
     match /settings/restaurant {
@@ -46,15 +109,22 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow create: if signedIn() && request.resource.data.customerUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.customerUid == request.auth.uid
+        && validOrderCreateRequest();
       allow read: if isAdmin() || (signedIn() && resource.data.customerUid == request.auth.uid);
-      allow update: if isAdmin() || (signedIn() && resource.data.customerUid == request.auth.uid);
+      allow update: if isAdmin() || (
+        signedIn()
+          && resource.data.customerUid == request.auth.uid
+          && validCustomerOrderCancelUpdate()
+      );
       allow delete: if isAdmin();
     }
 
     match /customers/{uid} {
-      allow read: if isAdmin() || isSelf(uid) || signedIn();
-      allow create, update: if isAdmin() || isSelf(uid);
+      allow read: if isAdmin() || isSelf(uid);
+      allow create: if isAdmin() || (isSelf(uid) && validCustomerSelfCreate(uid));
+      allow update: if isAdmin() || (isSelf(uid) && validCustomerSelfUpdate(uid));
       allow delete: if isAdmin();
 
       match /addresses/{addressId} {
@@ -62,14 +132,52 @@ service cloud.firestore {
       }
     }
 
+    match /admins/{uid} {
+      allow read: if isAdmin() || isSelf(uid);
+      allow write: if isAdmin();
+    }
+
     match /adminNotifications/{notificationId} {
-      allow create: if isAdmin() || signedIn();
+      allow create: if isAdmin() || (
+        signedIn()
+          && request.resource.data.type == "new_order"
+          && request.resource.data.isRead == false
+          && request.resource.data.orderNumber is string
+          && request.resource.data.orderId is string
+      );
       allow read, update, delete: if isAdmin();
     }
 
+    match /notifications/{notificationId} {
+      allow create: if isAdmin()
+        && request.resource.data.customerUid is string
+        && request.resource.data.type == "order_status";
+      allow read: if isAdmin() || (signedIn() && resource.data.customerUid == request.auth.uid);
+      allow update: if isAdmin() || (
+        signedIn()
+          && resource.data.customerUid == request.auth.uid
+          && request.resource.data.customerUid == resource.data.customerUid
+          && request.resource.data.diff(resource.data).changedKeys().hasOnly([
+            "read",
+            "readAt",
+            "deleted",
+            "deletedAt"
+          ])
+      );
+      allow delete: if false;
+    }
+
+    match /meta/ordersCounter {
+      allow read: if isAdmin();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(["current", "updatedAt"])
+        && request.resource.data.current is int
+        && (!resource.exists() || request.resource.data.current == resource.data.current + 1);
+      allow delete: if false;
+    }
+
     match /meta/{documentId} {
-      allow read: if isAdmin() || signedIn();
-      allow write: if isAdmin() || signedIn();
+      allow read, write: if isAdmin();
     }
 
     match /{document=**} {

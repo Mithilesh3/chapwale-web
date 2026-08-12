@@ -15,6 +15,16 @@ import {
 import { db } from "./firebase";
 import { type CustomerProfile } from "../types/customer";
 
+function normalizeIndianPhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+
+  if (digits.startsWith("91") && digits.length === 12) {
+    return digits.slice(2);
+  }
+
+  return digits;
+}
+
 function parseDate(value: unknown): Date | null {
   if (value instanceof Timestamp) {
     return value.toDate();
@@ -89,10 +99,14 @@ export async function createOrUpdateCustomerProfile(input: {
   const existing = await getDoc(reference);
   const trimmedName = input.fullName.trim();
   const trimmedEmail = input.email.trim();
+  const normalizedInputPhone = normalizeIndianPhone(input.phone);
   const existingData = existing.exists() ? (existing.data() as Record<string, unknown>) : null;
   const existingBlocked = typeof existingData?.isBlocked === "boolean" ? existingData.isBlocked : false;
   const existingTotalOrders = typeof existingData?.totalOrders === "number" ? existingData.totalOrders : 0;
   const existingTotalSpent = typeof existingData?.totalSpent === "number" ? existingData.totalSpent : 0;
+  const existingPhone =
+    typeof existingData?.phone === "string" ? normalizeIndianPhone(existingData.phone) : "";
+  const mergedPhone = existingPhone.length > 0 ? existingPhone : normalizedInputPhone;
 
   if (existing.exists()) {
     await setDoc(
@@ -101,7 +115,7 @@ export async function createOrUpdateCustomerProfile(input: {
         uid: input.uid,
         name: trimmedName,
         fullName: trimmedName,
-        phone: input.phone,
+        phone: mergedPhone,
         email: trimmedEmail,
         authMethod: input.authMethod,
         isBlocked: existingBlocked,
@@ -122,7 +136,7 @@ export async function createOrUpdateCustomerProfile(input: {
       uid: input.uid,
       name: trimmedName,
       fullName: trimmedName,
-      phone: input.phone,
+      phone: normalizedInputPhone,
       email: trimmedEmail,
       authMethod: input.authMethod,
       isBlocked: false,
@@ -176,6 +190,7 @@ export async function ensureCustomerProfileFromAuthUser(input: {
   const firestore = ensureDb();
   const reference = doc(firestore, "customers", input.uid);
   const snapshot = await getDoc(reference);
+  const normalizedAuthPhone = normalizeIndianPhone(input.phone);
 
   if (!snapshot.exists()) {
     const trimmedName = input.name.trim();
@@ -185,7 +200,7 @@ export async function ensureCustomerProfileFromAuthUser(input: {
       reference,
       {
         uid: input.uid,
-        phone: input.phone,
+        phone: normalizedAuthPhone,
         name: trimmedName,
         fullName: trimmedName,
         email: trimmedEmail,
@@ -220,9 +235,9 @@ export async function ensureCustomerProfileFromAuthUser(input: {
       ? existing.photoURL
       : input.photoURL;
   const mergedPhone =
-    typeof existing.phone === "string" && existing.phone.trim().length > 0
-      ? existing.phone
-      : input.phone;
+    typeof existing.phone === "string" && normalizeIndianPhone(existing.phone).length > 0
+      ? normalizeIndianPhone(existing.phone)
+      : normalizedAuthPhone;
 
   await setDoc(
     reference,

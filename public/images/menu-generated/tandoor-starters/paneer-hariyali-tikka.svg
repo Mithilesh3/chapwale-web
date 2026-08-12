@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="Paneer Hariyali Tikka">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8A2B17"/>
+      <stop offset="100%" stop-color="#CD5C2F"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <circle cx="1000" cy="120" r="220" fill="rgba(255,255,255,0.08)"/>
+  <circle cx="220" cy="700" r="260" fill="rgba(0,0,0,0.08)"/>
+  <rect x="220" y="180" width="420" height="320" rx="36" fill="rgba(255,255,255,0.14)"/>
+  <rect x="325" y="280" width="210" height="22" rx="11" fill="#d0d0d0"/><rect x="350" y="300" width="26" height="140" rx="13" fill="#de8747"/><rect x="405" y="300" width="26" height="140" rx="13" fill="#cf6f39"/><rect x="460" y="300" width="26" height="140" rx="13" fill="#de8747"/><circle cx="363" cy="335" r="20" fill="#f2b36a"/><circle cx="418" cy="360" r="20" fill="#f2b36a"/><circle cx="473" cy="330" r="20" fill="#f2b36a"/>
+  <text x="700" y="320" fill="#fff" font-size="62" font-family="Segoe UI, Arial, sans-serif" font-weight="700">Paneer Hariyali Tikka</text>
+  <text x="700" y="390" fill="#F6B36B" font-size="34" font-family="Segoe UI, Arial, sans-serif" font-weight="600">tandoor starters</text>
+</svg>

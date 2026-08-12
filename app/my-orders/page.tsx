@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Navbar from "../../components/layout/navbar";
 import Footer from "../../components/layout/footer";
 import { NAVBAR_TOTAL_OFFSET_PX } from "../../components/layout/navbar-constants";
+import NotificationToast from "../../components/notifications/NotificationToast";
 import { useCustomerAuth } from "../../hooks/use-customer-auth";
 import { useMyOrders } from "../../hooks/use-my-orders";
 import { getOrderBucket } from "../../lib/my-orders";
@@ -16,18 +17,31 @@ export default function MyOrdersPage() {
   const { loading: authLoading, isAuthenticated, user, openAuthDrawer } = useCustomerAuth();
   const redirectOpenedRef = useRef(false);
   const [searchValue, setSearchValue] = useState("");
+  const toastIdRef = useRef(0);
   const {
     orders,
     loading,
     error,
     actionError,
-    actionMessage,
-    cancellingOrderId,
     reorderingOrderId,
-    cancelOrder,
     reorder,
     clearActionFeedback,
   } = useMyOrders(user?.uid ?? null);
+  const [toasts, setToasts] = useState<Array<{ id: string; message: string }>>([]);
+
+  const pushToast = (message: string) => {
+    toastIdRef.current += 1;
+    const id = `toast-${toastIdRef.current}`;
+    setToasts((current) => [...current, { id, message }]);
+
+    window.setTimeout(() => {
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    }, 2400);
+  };
+
+  const dismissToast = (id: string) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id));
+  };
 
   useEffect(() => {
     if (authLoading || isAuthenticated || redirectOpenedRef.current) {
@@ -89,10 +103,6 @@ export default function MyOrdersPage() {
               <p className="mt-4 rounded-xl border border-rose-400/40 bg-rose-500/12 px-4 py-3 text-sm text-rose-100">{actionError}</p>
             ) : null}
 
-            {actionMessage ? (
-              <p className="mt-4 rounded-xl border border-emerald-300/40 bg-emerald-500/12 px-4 py-3 text-sm text-emerald-100">{actionMessage}</p>
-            ) : null}
-
             {loading || authLoading || !isAuthenticated ? (
               <div className="mt-6">
                 <OrdersSkeleton />
@@ -114,13 +124,23 @@ export default function MyOrdersPage() {
                         <OrderCard
                           key={order.id}
                           order={order}
-                          cancelling={cancellingOrderId === order.id}
                           reordering={reorderingOrderId === order.id}
-                          onCancel={async () => {
-                            await cancelOrder(order);
-                          }}
                           onReorder={async () => {
-                            await reorder(order);
+                            const result = await reorder(order);
+
+                            if (result.addedItems === 0) {
+                              return;
+                            }
+
+                            pushToast("Previous order added to your cart.");
+
+                            if (result.skippedItems > 0) {
+                              pushToast("Some items are no longer available and were removed.");
+                            }
+
+                            window.setTimeout(() => {
+                              router.push("/checkout");
+                            }, 900);
                           }}
                         />
                       ))}
@@ -138,13 +158,23 @@ export default function MyOrdersPage() {
                         <OrderCard
                           key={order.id}
                           order={order}
-                          cancelling={cancellingOrderId === order.id}
                           reordering={reorderingOrderId === order.id}
-                          onCancel={async () => {
-                            await cancelOrder(order);
-                          }}
                           onReorder={async () => {
-                            await reorder(order);
+                            const result = await reorder(order);
+
+                            if (result.addedItems === 0) {
+                              return;
+                            }
+
+                            pushToast("Previous order added to your cart.");
+
+                            if (result.skippedItems > 0) {
+                              pushToast("Some items are no longer available and were removed.");
+                            }
+
+                            window.setTimeout(() => {
+                              router.push("/checkout");
+                            }, 900);
                           }}
                         />
                       ))}
@@ -155,6 +185,15 @@ export default function MyOrdersPage() {
             )}
           </article>
         </div>
+
+        {toasts.map((toast, index) => (
+          <NotificationToast
+            key={toast.id}
+            message={toast.message}
+            onClose={() => dismissToast(toast.id)}
+            offsetPx={20 + index * 86}
+          />
+        ))}
       </section>
       <Footer />
     </>

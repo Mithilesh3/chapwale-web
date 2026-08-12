@@ -156,13 +156,16 @@ export default function MyOrderDetailsPage() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      void reorder(order);
+                    onClick={async () => {
+                      const result = await reorder(order);
+                      if (result.addedItems > 0) {
+                        router.push("/checkout");
+                      }
                     }}
                     disabled={reorderingOrderId === order.id || cancellingOrderId === order.id}
                     className="inline-flex h-10 items-center justify-center rounded-xl border border-white/20 px-4 text-sm font-semibold text-white transition hover:border-[#FF6B00] disabled:opacity-60"
                   >
-                    {reorderingOrderId === order.id ? "Adding..." : "Reorder"}
+                    {reorderingOrderId === order.id ? "Adding..." : "Order Again"}
                   </button>
 
                   <Link

@@ -9,6 +9,7 @@ import Footer from "../../../components/layout/footer";
 import { NAVBAR_TOTAL_OFFSET_PX } from "../../../components/layout/navbar-constants";
 import OrderStatusTracker from "../../../components/cart/order-status-tracker";
 import { db } from "../../../lib/firebase";
+import { readStoredPaymentMethod } from "../../../lib/payment";
 
 type SuccessOrder = {
   orderNumber: string;
@@ -105,7 +106,7 @@ function CheckoutSuccessContent() {
               ? data.orderNumber
               : orderNumber,
           paymentStatus,
-          paymentMethod: typeof data.paymentMethod === "string" ? data.paymentMethod : "COD",
+          paymentMethod: readStoredPaymentMethod(data.paymentMethod),
           paymentGateway: typeof data.paymentGateway === "string" ? data.paymentGateway : null,
           transactionId,
           amountPaid: paymentStatus.toUpperCase() === "PAID" && paidAt ? total : 0,

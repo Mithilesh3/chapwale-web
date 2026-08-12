@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { type MenuCategory } from "../../../lib/menu";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type CategorySelectProps = {
   categories: MenuCategory[];
   value: string;
-  onChange: (nextValue: string) => void;
+  onChange: (payload: { categoryId: string; categoryName: string }) => void;
   onCreateCategory: (name: string) => Promise<void>;
   error?: string;
 };
@@ -32,10 +33,15 @@ export default function CategorySelect({
       setCreating(true);
       setCreateError(null);
       await onCreateCategory(newCategory);
-      onChange(newCategory.trim());
+      const createdName = newCategory.trim();
+      const created = categories.find((entry) => entry.name === createdName);
+      onChange({
+        categoryId: created?.id ?? "",
+        categoryName: createdName,
+      });
       setNewCategory("");
     } catch (nextError) {
-      setCreateError(nextError instanceof Error ? nextError.message : "Unable to create category.");
+      setCreateError(getSafeErrorMessage(nextError, "Unable to create category."));
     } finally {
       setCreating(false);
     }
@@ -47,12 +53,19 @@ export default function CategorySelect({
         <span className="text-sm font-medium text-white/85">Category</span>
         <select
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            const selectedId = event.target.value;
+            const selected = categories.find((entry) => entry.id === selectedId);
+            onChange({
+              categoryId: selectedId,
+              categoryName: selected?.name ?? "",
+            });
+          }}
           className="h-11 w-full rounded-xl border border-white/15 bg-[#1a1a1a] px-3.5 text-sm text-white outline-none transition focus:border-[#FF6B00]"
         >
           <option value="">Select category</option>
           {categories.map((category) => (
-            <option key={category.id} value={category.name}>
+            <option key={category.id} value={category.id}>
               {category.name}
             </option>
           ))}

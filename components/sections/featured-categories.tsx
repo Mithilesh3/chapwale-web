@@ -73,12 +73,17 @@ export default function FeaturedCategories() {
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {featuredItems.map((item) => {
+              const unitPrice = item.price;
               const cartItem = createCartItemInput({
-                idBase: "featured-categories",
+                menuItemId: item.id,
                 name: item.name,
                 image: item.image,
+                categoryId: item.categoryId,
                 category: item.category,
-                priceLabel: formatPrice(item.price),
+                pricingModel: "single",
+                variantId: "single",
+                variantLabel: "Single",
+                unitPrice,
               });
 
               return (
@@ -118,7 +123,7 @@ export default function FeaturedCategories() {
                         <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/60">
                           Starting From
                         </p>
-                        <p className="text-lg font-semibold text-[#FF6B00]">{formatPrice(item.price)}</p>
+                        <p className="text-lg font-semibold text-[#FF6B00]">{formatPrice(unitPrice)}</p>
                       </div>
                     </div>
                     <div className="h-px w-full bg-white/10" aria-hidden="true" />

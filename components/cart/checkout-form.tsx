@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Banknote, Bike, MapPin, SmartphoneNfc, Store } from "lucide-react";
 import {
   collection,
   doc,
@@ -23,6 +24,7 @@ import { type Coupon } from "../../lib/coupon";
 import { useCustomerAuth } from "../../hooks/use-customer-auth";
 import { formatAddressForDisplay } from "../../lib/addresses";
 import { type CustomerAddress } from "../../types/address";
+import { normalizeCheckoutPaymentMethod } from "../../lib/payment";
 
 type OrderType = "pickup" | "delivery";
 type PaymentMethod = "COD" | "ONLINE";
@@ -58,13 +60,7 @@ type CheckoutToast = {
 };
 
 function normalizePaymentMethod(value: string): PaymentMethod {
-  const normalized = value.trim().toUpperCase();
-
-  if (normalized === "ONLINE" || normalized === "UPI" || normalized === "RAZORPAY") {
-    return "ONLINE";
-  }
-
-  return "COD";
+  return normalizeCheckoutPaymentMethod(value);
 }
 
 type RazorpayOrderPayload = {
@@ -338,7 +334,12 @@ async function createOrderWithCoupon(
 
   const firestore = db;
 
-  if (paymentData.paymentMethod === "ONLINE") {
+  const persistedPaymentMethod: PaymentMethod =
+    paymentData.paymentMethod === "ONLINE" ? "ONLINE" : "COD";
+  const persistedPaymentStatus: PaymentStatus =
+    persistedPaymentMethod === "ONLINE" ? "PAID" : "PENDING";
+
+  if (persistedPaymentMethod === "ONLINE") {
     if (
       paymentData.paymentStatus !== "PAID" ||
       !paymentData.razorpayOrderId ||
@@ -349,7 +350,7 @@ async function createOrderWithCoupon(
     }
   }
 
-  if (paymentData.paymentMethod === "ONLINE" && paymentData.razorpayPaymentId) {
+  if (persistedPaymentMethod === "ONLINE" && paymentData.razorpayPaymentId) {
     const existingOrderQuery = query(
       collection(firestore, "orders"),
       where("razorpayPaymentId", "==", paymentData.razorpayPaymentId),
@@ -417,11 +418,19 @@ async function createOrderWithCoupon(
       deliveryInstructions: values.deliveryInstructions.trim(),
       items: items.map((item) => ({
         id: item.id,
+        menuItemId: item.menuItemId,
         name: item.name,
         image: item.image,
+        categoryId: item.categoryId,
         category: item.category,
-        price: item.price,
+        pricingModel: item.pricingModel,
+        variantId: item.variantId,
+        variantLabel: item.variantLabel,
+        gstRate: item.gstRate,
+        unitPrice: item.unitPrice,
+        price: item.unitPrice,
         quantity: item.quantity,
+        lineTotal: Number((item.unitPrice * item.quantity).toFixed(2)),
       })),
       subtotal,
       tax: gst,
@@ -430,9 +439,9 @@ async function createOrderWithCoupon(
       total: grandTotal,
       gst,
       grandTotal,
-      paymentMethod: paymentData.paymentMethod,
+      paymentMethod: persistedPaymentMethod,
       paymentGateway: paymentData.paymentGateway,
-      paymentStatus: paymentData.paymentStatus,
+      paymentStatus: persistedPaymentStatus,
       paymentId: paymentData.paymentId,
       orderId: paymentData.orderId,
       signature: paymentData.signature,
@@ -444,7 +453,7 @@ async function createOrderWithCoupon(
       couponTitle: appliedCoupon?.coupon.title ?? null,
       discountAmount: appliedCoupon?.discountAmount ?? 0,
       createdAt: serverTimestamp(),
-      paidAt: paymentData.paidAt ? serverTimestamp() : null,
+      paidAt: persistedPaymentMethod === "ONLINE" && paymentData.paidAt ? serverTimestamp() : null,
     });
 
     transaction.set(notificationRef, {
@@ -501,6 +510,7 @@ export default function CheckoutForm() {
   const router = useRouter();
   const { isAuthenticated, loading: authLoading, user, profile, openAuthDrawer } = useCustomerAuth();
   const { items, subtotal, totalItems, clearCart } = useCart();
+  const [isHydrated, setIsHydrated] = useState(false);
   const [values, setValues] = useState<CheckoutFormValues>(initialValues);
   const [errors, setErrors] = useState<CheckoutFormErrors>({});
   const [submitMessage, setSubmitMessage] = useState<string>("");
@@ -515,6 +525,11 @@ export default function CheckoutForm() {
   const [checkoutToast, setCheckoutToast] = useState<CheckoutToast | null>(null);
   const autoFilledDefaultAddressRef = useRef(false);
   const checkoutFormRef = useRef<HTMLFormElement | null>(null);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsHydrated(true);
+  }, []);
 
   useEffect(() => {
     if (!checkoutToast) {
@@ -889,7 +904,7 @@ export default function CheckoutForm() {
       <div className="mx-auto grid w-full max-w-7xl gap-8 lg:grid-cols-[1.2fr_0.8fr]">
         <article className="rounded-3xl border border-white/10 bg-white/5 p-5 shadow-[0_18px_40px_rgba(0,0,0,0.35)] backdrop-blur-md sm:p-8">
           <div className="mb-6">
-            <h1 id="checkout-title" className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <h1 id="checkout-title" className="text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl">
               Checkout
             </h1>
             <p className="mt-2 text-sm text-white/70 sm:text-base">
@@ -897,13 +912,13 @@ export default function CheckoutForm() {
             </p>
           </div>
 
-          {!authLoading && !isAuthenticated ? (
+          {isHydrated && !authLoading && !isAuthenticated ? (
             <div className="mb-5 rounded-2xl border border-white/10 bg-[#121212] p-4">
               <p className="text-sm text-white/80">Login is required to place your order.</p>
               <button
                 type="button"
                 onClick={() => openAuthDrawer({ postLoginRedirect: "/checkout", preferredMethod: "phone" })}
-                className="mt-3 inline-flex h-11 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-5 text-sm font-semibold text-white"
+                className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-5 text-sm font-semibold text-white sm:w-auto"
               >
                 Login to Continue
               </button>
@@ -938,42 +953,61 @@ export default function CheckoutForm() {
               </label>
 
               {savedAddresses.length > 0 ? (
-                <label className="space-y-2 sm:col-span-2">
-                  <span className="text-sm font-medium text-white">Saved Address</span>
-                  <select
-                    value={selectedAddressId}
-                    onChange={(event) => applySelectedAddress(event.target.value)}
-                    className="h-11 w-full rounded-xl border border-white/15 bg-[#101010] px-3.5 text-sm text-white outline-none transition focus:border-[#FF6B00]"
-                  >
-                    <option value="">Select an address</option>
-                    {savedAddresses.map((address) => (
-                      <option key={address.id} value={address.id}>
-                        {address.label} - {formatAddressForDisplay(address)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="space-y-2 sm:col-span-2">
+                  <p className="text-sm font-medium text-white">Saved Addresses</p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {savedAddresses.map((address) => {
+                      const active = selectedAddressId === address.id;
+
+                      return (
+                        <button
+                          key={address.id}
+                          type="button"
+                          onClick={() => applySelectedAddress(address.id)}
+                          className={`rounded-2xl border p-3 text-left transition duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] ${
+                            active
+                              ? "border-[#FF6B00]/70 bg-[#FF6B00]/12 shadow-[0_10px_22px_rgba(255,107,0,0.18)]"
+                              : "border-white/12 bg-[#101010] hover:border-[#FF6B00]/50"
+                          }`}
+                        >
+                          <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-white">
+                            <MapPin className="h-4 w-4" aria-hidden="true" />
+                            {address.label}
+                            {address.isDefault ? (
+                              <span className="rounded-full border border-emerald-300/40 bg-emerald-400/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-100">
+                                Default
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="mt-1 line-clamp-2 text-xs text-white/70">{formatAddressForDisplay(address)}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               ) : null}
 
               <fieldset className="space-y-2 sm:col-span-2">
                 <legend className="text-sm font-medium text-white">Order Type</legend>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#101010] px-4 py-2.5 text-sm text-white">
+                  <label className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm text-white transition ${values.orderType === "pickup" ? "border-[#FF6B00]/70 bg-[#FF6B00]/10" : "border-white/15 bg-[#101010]"}`}>
                     <input
                       type="radio"
                       name="orderType"
                       checked={values.orderType === "pickup"}
                       onChange={() => handleChange("orderType", "pickup")}
                     />
+                    <Store className="h-4 w-4" aria-hidden="true" />
                     Pickup
                   </label>
-                  <label className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#101010] px-4 py-2.5 text-sm text-white">
+                  <label className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm text-white transition ${values.orderType === "delivery" ? "border-[#FF6B00]/70 bg-[#FF6B00]/10" : "border-white/15 bg-[#101010]"}`}>
                     <input
                       type="radio"
                       name="orderType"
                       checked={values.orderType === "delivery"}
                       onChange={() => handleChange("orderType", "delivery")}
                     />
+                    <Bike className="h-4 w-4" aria-hidden="true" />
                     Delivery
                   </label>
                 </div>
@@ -991,7 +1025,7 @@ export default function CheckoutForm() {
                 {errors.deliveryAddress ? <span className="text-xs text-[#FF8A80]">{errors.deliveryAddress}</span> : null}
               </label>
 
-              <label className="space-y-2 sm:col-span-2">
+              <label className="space-y-2 sm:col-span-1">
                 <span className="text-sm font-medium text-white">Landmark</span>
                 <input
                   value={values.landmark}
@@ -1000,12 +1034,12 @@ export default function CheckoutForm() {
                 />
               </label>
 
-              <label className="space-y-2 sm:col-span-2">
+              <label className="space-y-2 sm:col-span-1">
                 <span className="text-sm font-medium text-white">Delivery Instructions</span>
                 <textarea
                   value={values.deliveryInstructions}
                   onChange={(event) => handleChange("deliveryInstructions", event.target.value)}
-                  rows={3}
+                  rows={2}
                   className="w-full rounded-xl border border-white/15 bg-[#101010] px-4 py-2.5 text-sm text-white outline-none transition focus:border-[#FF6B00]"
                   aria-invalid={Boolean(errors.deliveryInstructions)}
                 />
@@ -1017,22 +1051,24 @@ export default function CheckoutForm() {
               <fieldset className="space-y-2 sm:col-span-2">
                 <legend className="text-sm font-medium text-white">Payment Method</legend>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#101010] px-4 py-2.5 text-sm text-white">
+                  <label className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm text-white transition ${values.paymentMethod === "COD" ? "border-[#FF6B00]/70 bg-[#FF6B00]/10" : "border-white/15 bg-[#101010]"}`}>
                     <input
                       type="radio"
                       name="paymentMethod"
                       checked={values.paymentMethod === "COD"}
                       onChange={() => handleChange("paymentMethod", "COD")}
                     />
+                    <Banknote className="h-4 w-4" aria-hidden="true" />
                     Cash On Delivery
                   </label>
-                  <label className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#101010] px-4 py-2.5 text-sm text-white">
+                  <label className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm text-white transition ${values.paymentMethod === "ONLINE" ? "border-[#FF6B00]/70 bg-[#FF6B00]/10" : "border-white/15 bg-[#101010]"}`}>
                     <input
                       type="radio"
                       name="paymentMethod"
                       checked={values.paymentMethod === "ONLINE"}
                       onChange={() => handleChange("paymentMethod", "ONLINE")}
                     />
+                    <SmartphoneNfc className="h-4 w-4" aria-hidden="true" />
                     Online Payment (Razorpay)
                   </label>
                 </div>
@@ -1080,18 +1116,18 @@ export default function CheckoutForm() {
 
           <div className="mt-4 rounded-xl border border-white/10 bg-[#101010] p-3">
             <p className="text-sm font-medium text-white">Coupon Code</p>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
               <input
                 value={couponInput}
                 onChange={(event) => setCouponInput(event.target.value.toUpperCase())}
                 placeholder="Enter coupon"
-                className="h-10 flex-1 rounded-lg border border-white/15 bg-[#0d0d0d] px-3 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#FF6B00]"
+                className="min-h-12 w-full rounded-lg border border-white/15 bg-[#0d0d0d] px-3 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#FF6B00]"
               />
               <button
                 type="button"
                 onClick={applyCoupon}
                 disabled={isApplyingCoupon || isSubmitting || isCartEmpty}
-                className="rounded-lg border border-white/20 px-3 text-sm font-semibold text-white transition hover:border-[#FF6B00] disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-12 rounded-lg border border-white/20 px-3 text-sm font-semibold text-white transition hover:border-[#FF6B00] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isApplyingCoupon ? "Applying..." : "Apply"}
               </button>
@@ -1099,7 +1135,7 @@ export default function CheckoutForm() {
                 type="button"
                 onClick={removeCoupon}
                 disabled={!appliedCoupon}
-                className="rounded-lg border border-white/20 px-3 text-sm font-semibold text-white transition hover:border-red-300 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-h-12 rounded-lg border border-white/20 px-3 text-sm font-semibold text-white transition hover:border-red-300 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Remove
               </button>
@@ -1111,8 +1147,11 @@ export default function CheckoutForm() {
             {items.length > 0 ? (
               items.map((item) => (
                 <div key={item.id} className="flex items-center justify-between gap-3 text-sm text-white/80">
-                  <p className="truncate">{item.name} x{item.quantity}</p>
-                  <p className="shrink-0">₹{item.price * item.quantity}</p>
+                  <p className="truncate">
+                    {item.name}
+                    {item.variantLabel ? ` (${item.variantLabel})` : ""} x{item.quantity}
+                  </p>
+                  <p className="shrink-0">₹{(item.unitPrice * item.quantity).toFixed(2)}</p>
                 </div>
               ))
             ) : (

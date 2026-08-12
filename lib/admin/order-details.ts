@@ -1,6 +1,7 @@
 import {
   arrayUnion,
   doc,
+  Timestamp,
   serverTimestamp,
   updateDoc,
   type Firestore,
@@ -8,6 +9,7 @@ import {
 import { canTransitionOrderStatus, normalizeOrderStatus, type OrderStatus } from "../order-status";
 import { type LiveOrder, type LivePaymentMethod, type LivePaymentStatus } from "./orders";
 import { createNotification } from "../notifications";
+import { readStoredPaymentMethod } from "../payment";
 
 export type StatusHistoryEntry = {
   status: OrderStatus;
@@ -38,21 +40,7 @@ function parseDate(value: unknown): Date | null {
 }
 
 function parsePaymentMethod(value: unknown): LivePaymentMethod {
-  if (typeof value !== "string") {
-    return "UNKNOWN";
-  }
-
-  const normalized = value.trim().toUpperCase();
-
-  if (normalized === "ONLINE" || normalized === "UPI" || normalized === "RAZORPAY") {
-    return "ONLINE";
-  }
-
-  if (normalized === "COD" || normalized === "CASH") {
-    return "COD";
-  }
-
-  return "UNKNOWN";
+  return readStoredPaymentMethod(value);
 }
 
 function parsePaymentStatus(value: unknown): LivePaymentStatus {
@@ -325,8 +313,20 @@ export async function updateOrderLifecycleStatus(params: {
   adminUid: string;
   currentStatus: OrderStatus;
   nextStatus: OrderStatus;
+  paymentMethod: string;
+  paymentStatus: LivePaymentStatus;
 }): Promise<void> {
-  const { firestore, orderId, orderNumber, customerUid, adminUid, currentStatus, nextStatus } = params;
+  const {
+    firestore,
+    orderId,
+    orderNumber,
+    customerUid,
+    adminUid,
+    currentStatus,
+    nextStatus,
+    paymentMethod,
+    paymentStatus,
+  } = params;
 
   if (!canTransitionOrderStatus(currentStatus, nextStatus)) {
     throw new Error(`Invalid transition from ${currentStatus} to ${nextStatus}.`);
@@ -334,15 +334,28 @@ export async function updateOrderLifecycleStatus(params: {
 
   const orderRef = doc(firestore, "orders", orderId);
 
-  await updateDoc(orderRef, {
+  const normalizedPaymentMethod = readStoredPaymentMethod(paymentMethod).toUpperCase();
+
+  if (nextStatus === "Delivered" && normalizedPaymentMethod === "ONLINE" && paymentStatus !== "PAID") {
+    throw new Error("Online orders must be paid before marking as Delivered.");
+  }
+
+  const orderUpdate: Record<string, unknown> = {
     orderStatus: nextStatus,
     updatedAt: serverTimestamp(),
     statusHistory: arrayUnion({
       status: nextStatus,
-      time: serverTimestamp(),
+      time: Timestamp.now(),
       updatedBy: adminUid,
     }),
-  });
+  };
+
+  if (nextStatus === "Delivered" && normalizedPaymentMethod === "COD" && paymentStatus === "PENDING") {
+    orderUpdate.paymentStatus = "PAID";
+    orderUpdate.paidAt = serverTimestamp();
+  }
+
+  await updateDoc(orderRef, orderUpdate);
 
   if (
     customerUid &&

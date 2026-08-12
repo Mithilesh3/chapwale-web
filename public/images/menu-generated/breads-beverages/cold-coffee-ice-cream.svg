@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="Cold Coffee (Ice Cream)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7A4A25"/>
+      <stop offset="100%" stop-color="#B06F34"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <circle cx="1000" cy="120" r="220" fill="rgba(255,255,255,0.08)"/>
+  <circle cx="220" cy="700" r="260" fill="rgba(0,0,0,0.08)"/>
+  <rect x="220" y="180" width="420" height="320" rx="36" fill="rgba(255,255,255,0.14)"/>
+  <ellipse cx="360" cy="390" rx="95" ry="55" fill="#d9a96b"/><ellipse cx="490" cy="385" rx="70" ry="42" fill="#ca8a4f"/><rect x="520" y="270" width="80" height="170" rx="20" fill="#f4f1eb"/><rect x="535" y="300" width="50" height="110" rx="16" fill="#9f6338"/>
+  <text x="700" y="320" fill="#fff" font-size="62" font-family="Segoe UI, Arial, sans-serif" font-weight="700">Cold Coffee (Ice Cream)</text>
+  <text x="700" y="390" fill="#EECF9B" font-size="34" font-family="Segoe UI, Arial, sans-serif" font-weight="600">breads beverages</text>
+</svg>

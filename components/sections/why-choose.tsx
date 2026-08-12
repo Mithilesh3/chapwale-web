@@ -83,8 +83,8 @@ export default function WhyChoose() {
       aria-labelledby="why-choose-heading"
       className="relative overflow-hidden bg-[#090909] px-4 py-20 sm:px-6 lg:px-8"
     >
-      <div className="pointer-events-none absolute -left-28 top-8 h-64 w-64 rounded-full bg-[#FF6B00]/10 blur-3xl" />
-      <div className="pointer-events-none absolute -right-24 bottom-10 h-72 w-72 rounded-full bg-[#FFC107]/10 blur-3xl" />
+      <div className="pointer-events-none absolute left-0 top-8 h-52 w-52 -translate-x-1/3 rounded-full bg-[#FF6B00]/10 blur-3xl sm:h-64 sm:w-64" />
+      <div className="pointer-events-none absolute bottom-10 right-0 h-56 w-56 translate-x-1/3 rounded-full bg-[#FFC107]/10 blur-3xl sm:h-72 sm:w-72" />
 
       <div className="relative mx-auto w-full max-w-[1280px]">
         <div className="mx-auto max-w-3xl text-center">

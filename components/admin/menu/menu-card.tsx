@@ -54,10 +54,17 @@ export default function MenuCard({
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-white">{formatCurrency(item.price)}</p>
-        {item.discountPrice > 0 ? (
-          <p className="text-xs text-emerald-200">Offer: {formatCurrency(item.discountPrice)}</p>
-        ) : null}
+        <div>
+          {item.pricingModel === "half_full" ? (
+            <>
+              <p className="text-xs text-white/70">Half: {formatCurrency(item.halfPrice)}</p>
+              <p className="text-xs text-white/70">Full: {formatCurrency(item.fullPrice)}</p>
+            </>
+          ) : (
+            <p className="text-sm font-semibold text-white">{formatCurrency(item.singlePrice || item.price)}</p>
+          )}
+        </div>
+        {item.offerPrice > 0 ? <p className="text-xs text-emerald-200">Offer: {formatCurrency(item.offerPrice)}</p> : null}
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">

@@ -15,9 +15,11 @@ import MenuForm from "./menu-form";
 import MenuSearch from "./menu-search";
 import MenuTable from "./menu-table";
 import MenuViewDialog from "./menu-view-dialog";
+import NotificationToast from "../../notifications/NotificationToast";
 import { useMenu } from "../../../hooks/use-menu";
 import { sortAdminMenuItems } from "../../../lib/admin/menu";
 import { toMenuFormValues, type MenuFormValues, type MenuItem } from "../../../lib/menu";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type FormMode = "create" | "edit";
 
@@ -118,6 +120,11 @@ export default function MenuManagement() {
     renameCategory,
     setCategoryHidden,
     deleteEmptyCategory,
+    reorderCategories,
+    setCategoryImage,
+    uploadCategoryImage,
+    uploadMenuItemImage,
+    importFinalPdfMenu,
   } = useMenu();
   const { user } = useAdminAuth();
 
@@ -135,6 +142,8 @@ export default function MenuManagement() {
   const [viewItem, setViewItem] = useState<MenuItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MenuItem | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [importingFinalMenu, setImportingFinalMenu] = useState(false);
 
   const filteredItems = useMemo(() => {
     const matched = items.filter(
@@ -183,14 +192,22 @@ export default function MenuManagement() {
     }));
   };
 
-  const saveItem = async (payload: { values: MenuFormValues; imageFile: File | null }) => {
-    await saveMenuItem({
-      adminUid: user?.uid ?? "",
-      values: payload.values,
-      imageFile: payload.imageFile,
-      editId: formState.item?.id,
-      existingImage: formState.item?.image,
-    });
+  const saveItem = async (payload: { values: MenuFormValues }) => {
+    try {
+      await saveMenuItem({
+        adminUid: user?.uid ?? "",
+        values: payload.values,
+        editId: formState.item?.id,
+        existingImage: formState.item?.image,
+      });
+      setActionError(null);
+      setToastMessage(formState.item ? "Menu item updated successfully." : "Menu item added successfully.");
+    } catch (nextError) {
+      const message = getSafeErrorMessage(nextError, "Unable to save menu item.");
+      setActionError(message);
+      setToastMessage(message);
+      throw nextError;
+    }
   };
 
   const confirmDelete = async () => {
@@ -202,8 +219,11 @@ export default function MenuManagement() {
       setActionError(null);
       await deleteMenuItem(deleteTarget.id, user?.uid ?? "");
       setDeleteTarget(null);
+      setToastMessage("Menu item deleted successfully.");
     } catch (nextError) {
-      setActionError(nextError instanceof Error ? nextError.message : "Unable to delete menu item.");
+      const message = getSafeErrorMessage(nextError, "Unable to delete menu item.");
+      setActionError(message);
+      setToastMessage(message);
     }
   };
 
@@ -211,8 +231,11 @@ export default function MenuManagement() {
     try {
       setActionError(null);
       await toggleAvailability(item.id, nextValue, user?.uid ?? "");
+      setToastMessage(nextValue ? "Item marked as in stock." : "Item marked as out of stock.");
     } catch (nextError) {
-      setActionError(nextError instanceof Error ? nextError.message : "Unable to update availability.");
+      const message = getSafeErrorMessage(nextError, "Unable to update availability.");
+      setActionError(message);
+      setToastMessage(message);
     }
   };
 
@@ -220,8 +243,11 @@ export default function MenuManagement() {
     try {
       setActionError(null);
       await toggleFeatured(item.id, nextValue, user?.uid ?? "");
+      setToastMessage(nextValue ? "Item marked as featured." : "Item removed from featured.");
     } catch (nextError) {
-      setActionError(nextError instanceof Error ? nextError.message : "Unable to update featured state.");
+      const message = getSafeErrorMessage(nextError, "Unable to update featured state.");
+      setActionError(message);
+      setToastMessage(message);
     }
   };
 
@@ -229,8 +255,26 @@ export default function MenuManagement() {
     try {
       setActionError(null);
       await duplicateMenuItem(item.id, user?.uid ?? "");
+      setToastMessage("Menu item duplicated successfully.");
     } catch (nextError) {
-      setActionError(nextError instanceof Error ? nextError.message : "Unable to duplicate menu item.");
+      const message = getSafeErrorMessage(nextError, "Unable to duplicate menu item.");
+      setActionError(message);
+      setToastMessage(message);
+    }
+  };
+
+  const handleImportFinalMenu = async () => {
+    try {
+      setImportingFinalMenu(true);
+      setActionError(null);
+      await importFinalPdfMenu(user?.uid ?? "");
+      setToastMessage("Final PDF menu imported with +20% pricing.");
+    } catch (nextError) {
+      const message = getSafeErrorMessage(nextError, "Unable to import final menu.");
+      setActionError(message);
+      setToastMessage(message);
+    } finally {
+      setImportingFinalMenu(false);
     }
   };
 
@@ -263,13 +307,24 @@ export default function MenuManagement() {
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <MenuSearch value={searchValue} onChange={setSearchValue} />
 
-          <button
-            type="button"
-            onClick={openCreateForm}
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.28)] transition duration-300 hover:brightness-110"
-          >
-            + Add Menu Item
-          </button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => void handleImportFinalMenu()}
+              disabled={importingFinalMenu || busyId !== null}
+              className="inline-flex h-11 items-center justify-center rounded-xl border border-[#FFC107]/60 bg-[#FFC107]/14 px-5 text-sm font-semibold text-[#FFE7A0] transition duration-300 hover:bg-[#FFC107]/22 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {importingFinalMenu ? "Importing..." : "Import Final PDF Menu (+20%)"}
+            </button>
+
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className="inline-flex h-11 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.28)] transition duration-300 hover:brightness-110"
+            >
+              + Add Menu Item
+            </button>
+          </div>
         </div>
 
         <div className="mt-3">
@@ -296,6 +351,9 @@ export default function MenuManagement() {
         onRenameCategory={renameCategory}
         onToggleHidden={setCategoryHidden}
         onDeleteEmptyCategory={deleteEmptyCategory}
+        onReorderCategories={reorderCategories}
+        onSetCategoryImage={setCategoryImage}
+        onUploadCategoryImage={uploadCategoryImage}
       />
 
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#141414]/92 shadow-[0_14px_38px_rgba(0,0,0,0.35)]">
@@ -349,10 +407,10 @@ export default function MenuManagement() {
         open={formState.open}
         mode={formState.mode}
         initialValues={initialFormValues}
-        initialImage={formState.item?.image ?? ""}
         categories={selectableCategories}
         onClose={closeForm}
         onCreateCategory={addCategory}
+        onUploadImage={uploadMenuItemImage}
         onSubmit={saveItem}
       />
 
@@ -365,6 +423,8 @@ export default function MenuManagement() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
       />
+
+      {toastMessage ? <NotificationToast message={toastMessage} onClose={() => setToastMessage(null)} /> : null}
     </section>
   );
 }

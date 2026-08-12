@@ -5,6 +5,7 @@ import { type OrderStatus } from "../../lib/order-status";
 import { type LiveOrder, formatOrderCurrency, formatOrderDateTime } from "../../lib/admin/orders";
 import OrderStatusButtons from "./OrderStatusButtons";
 import StatusBadge from "./StatusBadge";
+import { getSafeErrorMessage } from "../../lib/auth-errors";
 
 type OrderDetailsDrawerProps = {
   order: LiveOrder | null;
@@ -37,8 +38,7 @@ export default function OrderDetailsDrawer({
       setActionError(null);
       await onStatusChange(nextStatus);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to update status right now.";
-      setActionError(message);
+      setActionError(getSafeErrorMessage(error, "Unable to update status right now."));
     }
   };
 

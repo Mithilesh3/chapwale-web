@@ -2,6 +2,20 @@ import { type LiveOrder, formatOrderCurrency, formatOrderDateTime } from "../../
 import OrderCard from "./OrderCard";
 import StatusBadge from "./StatusBadge";
 
+function PaymentMethodBadge({ value }: { value: string }) {
+  const normalized = value.trim().toUpperCase();
+
+  if (normalized === "ONLINE") {
+    return <span className="inline-flex rounded-full border border-sky-300/45 bg-sky-300/12 px-2.5 py-1 text-xs font-semibold text-sky-100">ONLINE</span>;
+  }
+
+  if (normalized === "COD") {
+    return <span className="inline-flex rounded-full border border-amber-300/45 bg-amber-300/12 px-2.5 py-1 text-xs font-semibold text-amber-100">COD</span>;
+  }
+
+  return <span className="inline-flex rounded-full border border-white/20 bg-white/5 px-2.5 py-1 text-xs font-semibold text-white/80">{normalized || "UNKNOWN"}</span>;
+}
+
 type OrdersTableProps = {
   orders: LiveOrder[];
   onView: (order: LiveOrder) => void;
@@ -34,7 +48,9 @@ export default function OrdersTable({ orders, onView }: OrdersTableProps) {
                 <td className="px-4 py-3">{order.phone || "-"}</td>
                 <td className="px-4 py-3">{formatOrderDateTime(order.createdAt)}</td>
                 <td className="px-4 py-3 font-medium">{formatOrderCurrency(order.grandTotal)}</td>
-                <td className="px-4 py-3">{order.paymentMethod}</td>
+                <td className="px-4 py-3">
+                  <PaymentMethodBadge value={order.paymentMethod} />
+                </td>
                 <td className="px-4 py-3">
                   <StatusBadge type="payment" status={order.paymentStatus} />
                 </td>

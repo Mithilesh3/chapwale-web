@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAdminAuth } from "../../../hooks/use-admin-auth";
 import { useCustomerDetails } from "../../../hooks/use-customers";
 import { DEFAULT_VIP_THRESHOLD } from "../../../lib/admin/customers";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 import CustomerAddresses from "./CustomerAddresses";
 import CustomerNotes from "./CustomerNotes";
 import CustomerOrders from "./CustomerOrders";
@@ -60,7 +61,7 @@ export default function CustomerDetailsManagement({ customerId }: CustomerDetail
         adminUid: adminProfile?.uid ?? "",
       });
     } catch (nextError) {
-      setActionError(nextError instanceof Error ? nextError.message : "Unable to update customer status.");
+      setActionError(getSafeErrorMessage(nextError, "Unable to update customer status."));
     }
   };
 

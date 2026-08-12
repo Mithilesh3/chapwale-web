@@ -60,13 +60,13 @@ export default function Hero() {
 
             <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-center sm:gap-4 lg:justify-start">
               <Link
-                href="/menu#soya-classics"
+                href="/menu#menu-categories"
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-7 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_rgba(255,107,0,0.35)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_32px_rgba(255,107,0,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909] sm:w-auto"
               >
                 Order Now
               </Link>
               <Link
-                href="/menu#soya-classics"
+                href="/menu#menu-categories"
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-full border border-white/20 bg-white/5 px-7 py-3 text-sm font-semibold text-white transition duration-300 hover:border-white/40 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909] sm:w-auto"
               >
                 Explore Menu

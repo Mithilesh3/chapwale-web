@@ -1,5 +1,6 @@
 import { Timestamp } from "firebase/firestore";
 import { normalizeOrderStatus, type OrderStatus } from "./order-status";
+import { readStoredPaymentMethod } from "./payment";
 
 export type TrackingStep = {
   key: "placed" | "accepted" | "preparing" | "ready" | "out-for-delivery" | "delivered";
@@ -8,7 +9,11 @@ export type TrackingStep = {
 
 export type CustomerTrackedItem = {
   id: string;
+  menuItemId?: string;
   name: string;
+  variantId?: "single" | "half" | "full";
+  variantLabel?: string;
+  unitPrice?: number;
   quantity: number;
   price: number;
 };
@@ -63,27 +68,36 @@ function parseItems(value: unknown): CustomerTrackedItem[] {
     return [];
   }
 
-  return value
-    .map((item) => {
-      if (typeof item !== "object" || item === null) {
-        return null;
-      }
+  const items: CustomerTrackedItem[] = [];
 
-      const candidate = item as Record<string, unknown>;
-      const id = typeof candidate.id === "string" ? candidate.id : "";
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
 
-      if (!id) {
-        return null;
-      }
+    const candidate = item as Record<string, unknown>;
+    const id = typeof candidate.id === "string" ? candidate.id : "";
 
-      return {
-        id,
-        name: typeof candidate.name === "string" ? candidate.name : "Item",
-        quantity: Math.max(0, parseNumber(candidate.quantity)),
-        price: parseNumber(candidate.price),
-      } satisfies CustomerTrackedItem;
-    })
-    .filter((item): item is CustomerTrackedItem => item !== null);
+    if (!id) {
+      continue;
+    }
+
+    items.push({
+      id,
+      menuItemId: typeof candidate.menuItemId === "string" ? candidate.menuItemId : id,
+      name: typeof candidate.name === "string" ? candidate.name : "Item",
+      variantId:
+        candidate.variantId === "half" || candidate.variantId === "full" || candidate.variantId === "single"
+          ? candidate.variantId
+          : "single",
+      variantLabel: typeof candidate.variantLabel === "string" ? candidate.variantLabel : "Single",
+      unitPrice: parseNumber(candidate.unitPrice ?? candidate.price),
+      quantity: Math.max(0, parseNumber(candidate.quantity)),
+      price: parseNumber(candidate.price),
+    });
+  }
+
+  return items;
 }
 
 export function mapTrackedOrder(orderId: string, data: Record<string, unknown>): CustomerTrackedOrder {
@@ -98,7 +112,7 @@ export function mapTrackedOrder(orderId: string, data: Record<string, unknown>):
           ? data.phone
           : "",
     deliveryAddress: typeof data.deliveryAddress === "string" ? data.deliveryAddress : "",
-    paymentMethod: typeof data.paymentMethod === "string" ? data.paymentMethod : "-",
+    paymentMethod: readStoredPaymentMethod(data.paymentMethod),
     paymentStatus: typeof data.paymentStatus === "string" ? data.paymentStatus.toUpperCase() : "PENDING",
     orderStatus: normalizeOrderStatus(data.orderStatus),
     items: parseItems(data.items),

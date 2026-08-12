@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="Veg Noodles">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8C3F1A"/>
+      <stop offset="100%" stop-color="#C06A2A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#bg)"/>
+  <circle cx="1000" cy="120" r="220" fill="rgba(255,255,255,0.08)"/>
+  <circle cx="220" cy="700" r="260" fill="rgba(0,0,0,0.08)"/>
+  <rect x="220" y="180" width="420" height="320" rx="36" fill="rgba(255,255,255,0.14)"/>
+  <ellipse cx="430" cy="390" rx="150" ry="60" fill="#f0c782"/><path d="M300 370c30-45 80-45 110 0s80 45 110 0 80-45 110 0" fill="none" stroke="#e4a950" stroke-width="10"/><path d="M300 400c30-45 80-45 110 0s80 45 110 0 80-45 110 0" fill="none" stroke="#e4a950" stroke-width="10"/>
+  <text x="700" y="320" fill="#fff" font-size="62" font-family="Segoe UI, Arial, sans-serif" font-weight="700">Veg Noodles</text>
+  <text x="700" y="390" fill="#F5D08C" font-size="34" font-family="Segoe UI, Arial, sans-serif" font-weight="600">noodles</text>
+</svg>

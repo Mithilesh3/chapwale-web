@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type CustomerNotesProps = {
   initialNote: string;
@@ -17,7 +18,7 @@ export default function CustomerNotes({ initialNote, isSaving, onSave }: Custome
       await onSave(note);
       setSavedAt(new Date());
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Unable to save notes.");
+      setError(getSafeErrorMessage(nextError, "Unable to save notes."));
     }
   };
 

@@ -20,10 +20,28 @@ type CartTotals = {
   totalItems: number;
 };
 
+function normalizeCartItem(item: CartItem): CartItem {
+  const unitPrice = Number.isFinite(item.unitPrice) ? item.unitPrice : item.price;
+
+  return {
+    ...item,
+    menuItemId: item.menuItemId || item.id,
+    categoryId: item.categoryId || "",
+    pricingModel: item.pricingModel === "half_full" ? "half_full" : "single",
+    variantId: item.variantId ?? "single",
+    variantLabel: item.variantLabel || "Single",
+    gstRate: Number.isFinite(item.gstRate) ? item.gstRate : 5,
+    offerPrice: Number.isFinite(item.offerPrice) ? item.offerPrice : 0,
+    unitPrice,
+    price: unitPrice,
+    quantity: Math.max(0, item.quantity),
+  };
+}
+
 function calculateTotals(items: CartItem[]): CartTotals {
   return items.reduce(
     (acc, item) => {
-      acc.subtotal += item.price * item.quantity;
+      acc.subtotal += item.unitPrice * item.quantity;
       acc.totalItems += item.quantity;
       return acc;
     },
@@ -47,16 +65,17 @@ export const useCartStore = create<CartState>()(
 
       addItem: (item) => {
         set((state) => {
-          const existingItem = state.items.find((entry) => entry.id === item.id);
+          const nextItem = normalizeCartItem({ ...item, quantity: 1 });
+          const existingItem = state.items.find((entry) => entry.id === nextItem.id);
 
           if (existingItem) {
             const items = state.items.map((entry) =>
-              entry.id === item.id ? { ...entry, quantity: entry.quantity + 1 } : entry
+              entry.id === nextItem.id ? { ...entry, quantity: entry.quantity + 1 } : entry
             );
             return withTotals(items);
           }
 
-          const items = [...state.items, { ...item, quantity: 1 }];
+          const items = [...state.items, nextItem];
           return withTotals(items);
         });
       },
@@ -100,7 +119,8 @@ export const useCartStore = create<CartState>()(
         items: state.items,
       }),
       merge: (persistedState, currentState) => {
-        const persistedItems = (persistedState as Partial<CartState> | undefined)?.items ?? [];
+        const persistedItemsRaw = (persistedState as Partial<CartState> | undefined)?.items ?? [];
+        const persistedItems = persistedItemsRaw.map(normalizeCartItem);
 
         return {
           ...currentState,

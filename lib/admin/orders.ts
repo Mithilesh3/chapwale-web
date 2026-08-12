@@ -1,13 +1,20 @@
 import { Timestamp, type DocumentData, type QueryDocumentSnapshot } from "firebase/firestore";
 import { type OrderStatus, normalizeOrderStatus } from "../order-status";
+import { readStoredPaymentMethod } from "../payment";
 
 export type LivePaymentStatus = "PENDING" | "PAID" | "FAILED" | "UNKNOWN";
-export type LivePaymentMethod = "ONLINE" | "COD" | "UNKNOWN";
+export type LivePaymentMethod = string;
 
 export type LiveOrderItem = {
   id: string;
+  menuItemId?: string;
   name: string;
   image?: string;
+  categoryId?: string;
+  pricingModel?: "single" | "half_full";
+  variantId?: "single" | "half" | "full";
+  variantLabel?: string;
+  unitPrice?: number;
   quantity: number;
   price: number;
 };
@@ -58,21 +65,7 @@ function parseDate(value: unknown): Date | null {
 }
 
 function parsePaymentMethod(value: unknown): LivePaymentMethod {
-  if (typeof value !== "string") {
-    return "UNKNOWN";
-  }
-
-  const normalized = value.trim().toUpperCase();
-
-  if (normalized === "ONLINE" || normalized === "UPI" || normalized === "RAZORPAY") {
-    return "ONLINE";
-  }
-
-  if (normalized === "COD" || normalized === "CASH") {
-    return "COD";
-  }
-
-  return "UNKNOWN";
+  return readStoredPaymentMethod(value);
 }
 
 function parsePaymentStatus(value: unknown): LivePaymentStatus {
@@ -120,35 +113,46 @@ function parseItems(value: unknown): LiveOrderItem[] {
     return [];
   }
 
-  return value
-    .map((item) => {
-      if (typeof item !== "object" || item === null) {
-        return null;
-      }
+  const parsed: LiveOrderItem[] = [];
 
-      const candidate = item as Record<string, unknown>;
-      const id = typeof candidate.id === "string" ? candidate.id : "";
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
 
-      if (!id) {
-        return null;
-      }
+    const candidate = item as Record<string, unknown>;
+    const id = typeof candidate.id === "string" ? candidate.id : "";
 
-      const image =
-        typeof candidate.image === "string"
-          ? candidate.image
-          : typeof candidate.imageUrl === "string"
-            ? candidate.imageUrl
-            : null;
+    if (!id) {
+      continue;
+    }
 
-      return {
-        id,
-        name: typeof candidate.name === "string" ? candidate.name : "Item",
-        ...(image ? { image } : {}),
-        quantity: Math.max(0, parseNumber(candidate.quantity)),
-        price: parseNumber(candidate.price),
-      } satisfies LiveOrderItem;
-    })
-    .filter((item): item is LiveOrderItem => item !== null);
+    const image =
+      typeof candidate.image === "string"
+        ? candidate.image
+        : typeof candidate.imageUrl === "string"
+          ? candidate.imageUrl
+          : "";
+
+    parsed.push({
+      id,
+      menuItemId: typeof candidate.menuItemId === "string" ? candidate.menuItemId : id,
+      name: typeof candidate.name === "string" ? candidate.name : "Item",
+      ...(image ? { image } : {}),
+      categoryId: typeof candidate.categoryId === "string" ? candidate.categoryId : "",
+      pricingModel: candidate.pricingModel === "half_full" ? "half_full" : "single",
+      variantId:
+        candidate.variantId === "half" || candidate.variantId === "full" || candidate.variantId === "single"
+          ? candidate.variantId
+          : "single",
+      variantLabel: typeof candidate.variantLabel === "string" ? candidate.variantLabel : "Single",
+      unitPrice: parseNumber(candidate.unitPrice ?? candidate.price),
+      quantity: Math.max(0, parseNumber(candidate.quantity)),
+      price: parseNumber(candidate.price),
+    });
+  }
+
+  return parsed;
 }
 
 export function mapLiveOrder(snapshot: QueryDocumentSnapshot<DocumentData>): LiveOrder {

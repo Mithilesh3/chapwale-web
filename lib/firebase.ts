@@ -22,15 +22,6 @@ const isBrowser = typeof window !== "undefined";
 
 const requiredConfigPresent = Boolean(apiKey && authDomain && projectId && appId);
 
-const firebaseConfig = {
-  apiKey: apiKey ?? "",
-  authDomain: authDomain ?? "",
-  projectId: projectId ?? "",
-  appId: appId ?? "",
-  storageBucket: storageBucket ?? "",
-  messagingSenderId: messagingSenderId ?? "",
-};
-
 const app: FirebaseApp | null = requiredConfigPresent
   ? getApps().length > 0
     ? getApp()
@@ -46,39 +37,5 @@ const app: FirebaseApp | null = requiredConfigPresent
 
 const db: Firestore | null = isBrowser && app ? getFirestore(app) : null;
 const storage: FirebaseStorage | null = isBrowser && app && storageBucket ? getStorage(app) : null;
-
-if (isBrowser) {
-  const browserWindow = window as Window & {
-    __CW_FIREBASE_DEBUG__?: {
-      requiredConfigPresent: boolean;
-      appName: string | null;
-      hasDb: boolean;
-    };
-  };
-
-  browserWindow.__CW_FIREBASE_DEBUG__ = {
-    requiredConfigPresent,
-    appName: app?.name ?? null,
-    hasDb: Boolean(db),
-  };
-}
-
-console.info("[firebase:init] firebaseConfig", {
-  runtime: isBrowser ? "browser" : "server",
-  apiKeyLoadState: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? "loaded" : "missing",
-  apiKey: firebaseConfig.apiKey ? "set" : "missing",
-  authDomain: firebaseConfig.authDomain ? "set" : "missing",
-  projectId: firebaseConfig.projectId ? "set" : "missing",
-  appId: firebaseConfig.appId ? "set" : "missing",
-  storageBucket: firebaseConfig.storageBucket ? "set" : "missing",
-  messagingSenderId: firebaseConfig.messagingSenderId ? "set" : "missing",
-  requiredConfigPresent,
-});
-console.info(
-  "[firebase:init] NEXT_PUBLIC_FIREBASE_API_KEY",
-  process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? "loaded" : "missing"
-);
-console.info("[firebase:init] app", app ? { name: app.name, optionsProjectId: app.options.projectId } : null);
-console.info("[firebase:init] db", db ? { appName: db.app.name } : null);
 
 export { app, db, storage };

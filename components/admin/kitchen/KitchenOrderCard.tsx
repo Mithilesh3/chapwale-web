@@ -72,7 +72,10 @@ export default function KitchenOrderCard({
           <ul className="mt-2 space-y-1 text-sm text-white/85">
             {order.items.map((item) => (
               <li key={`${order.id}-${item.id}`} className="flex items-center justify-between gap-2">
-                <span className="truncate">{item.name}</span>
+                <span className="truncate">
+                  {item.name}
+                  {item.variantLabel ? ` (${item.variantLabel})` : ""}
+                </span>
                 <span className="shrink-0 text-white/65">x{item.quantity}</span>
               </li>
             ))}
