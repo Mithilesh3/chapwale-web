@@ -68,27 +68,27 @@ export default function NotificationDrawer({
         aria-label="Notifications"
         className="absolute bottom-0 left-0 right-0 max-h-[82vh] rounded-t-3xl border border-white/10 bg-[#0f0f0f] p-4 shadow-[0_-16px_38px_rgba(0,0,0,0.5)] md:bottom-auto md:left-auto md:right-0 md:top-0 md:h-full md:w-full md:max-w-md md:max-h-none md:rounded-none md:rounded-l-2xl md:border-l"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-3">
           <div>
             <p className="text-base font-semibold text-white">Notifications</p>
             <p className="text-xs text-white/60">Unread: {unreadCount}</p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <button
               type="button"
               onClick={() => {
                 void onMarkAllRead();
               }}
               disabled={unreadCount === 0}
-              className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#FF6B00] disabled:cursor-not-allowed disabled:opacity-60"
+              className="min-h-10 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#FF6B00] disabled:cursor-not-allowed disabled:opacity-60"
             >
               Mark All Read
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#FF6B00]"
+              className="min-h-10 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-[#FF6B00]"
             >
               Close
             </button>

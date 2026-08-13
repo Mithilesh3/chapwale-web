@@ -7,7 +7,7 @@ const whatsappMessage = encodeURIComponent(
 
 export default function MenuCta() {
   return (
-    <section className="relative bg-[#090909] px-4 py-14 sm:px-6 lg:px-8" aria-labelledby="menu-cta-title">
+    <section className="relative overflow-x-clip bg-[#090909] px-4 py-14 sm:px-6 lg:px-8" aria-labelledby="menu-cta-title">
       <div className="mx-auto w-full max-w-7xl">
         <div className="relative overflow-hidden rounded-3xl border border-[#FF6B00]/35 bg-gradient-to-br from-[#171717]/95 to-[#101010]/95 p-7 shadow-[0_20px_50px_rgba(0,0,0,0.45)] sm:p-10">
           <div className="pointer-events-none absolute right-0 top-0 h-52 w-52 -translate-y-1/3 translate-x-1/4 rounded-full bg-[#FF6B00]/20 blur-3xl sm:h-64 sm:w-64" />

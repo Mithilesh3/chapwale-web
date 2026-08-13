@@ -81,7 +81,7 @@ export default function WhyChoose() {
     <section
       id="why-choose"
       aria-labelledby="why-choose-heading"
-      className="relative overflow-hidden bg-[#090909] px-4 py-20 sm:px-6 lg:px-8"
+      className="relative overflow-x-clip overflow-hidden bg-[#090909] px-4 py-20 sm:px-6 lg:px-8"
     >
       <div className="pointer-events-none absolute left-0 top-8 h-52 w-52 -translate-x-1/3 rounded-full bg-[#FF6B00]/10 blur-3xl sm:h-64 sm:w-64" />
       <div className="pointer-events-none absolute bottom-10 right-0 h-56 w-56 translate-x-1/3 rounded-full bg-[#FFC107]/10 blur-3xl sm:h-72 sm:w-72" />

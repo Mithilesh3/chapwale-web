@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Camera,
   LogOut,
@@ -111,7 +112,7 @@ export default function CustomerProfilePage() {
     <>
       <Navbar />
       <section
-        className="relative min-h-[70vh] overflow-hidden bg-[#090909] px-4 pb-16 sm:px-6 lg:px-8"
+        className="relative min-h-[70vh] overflow-x-hidden bg-[#090909] px-4 pb-12 sm:px-6 lg:px-8"
         style={{ paddingTop: `${NAVBAR_TOTAL_OFFSET_PX}px` }}
       >
         <div className="pointer-events-none absolute inset-0">
@@ -119,11 +120,18 @@ export default function CustomerProfilePage() {
           <div className="absolute bottom-[-18%] left-[-8%] h-[380px] w-[380px] rounded-full bg-[#FF8A3D] opacity-[0.06] blur-[150px]" />
         </div>
 
-        <div className="relative mx-auto w-full max-w-[1100px] py-10">
-          <article className="rounded-[30px] border border-[rgba(255,255,255,0.08)] bg-[#171717] p-6 shadow-[0_20px_40px_rgba(0,0,0,0.32)] sm:p-8">
-            <div className="mb-6">
-              <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">My Profile</h1>
-              <p className="mt-2 text-sm text-white/70 sm:text-base">Manage your account details and rewards in one place.</p>
+        <div className="relative mx-auto w-full max-w-[1200px] py-6 sm:py-8">
+          <article className="rounded-3xl border border-[rgba(255,255,255,0.08)] bg-[#171717] p-5 shadow-[0_16px_34px_rgba(0,0,0,0.30)] sm:p-7 lg:p-8">
+            <div className="mb-5 flex flex-col gap-3 sm:mb-6 md:flex-row md:items-start md:justify-between">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">My Profile</h1>
+                <p className="mt-1.5 text-sm text-white/70">Manage your account details and rewards in one place.</p>
+              </div>
+              <p className="text-xs font-medium text-white/55 md:pt-1">
+                <Link href="/" className="text-white/70 transition hover:text-white">Home</Link>
+                <span className="mx-2 text-white/35">&gt;</span>
+                <span className="text-white">Profile</span>
+              </p>
             </div>
 
             <div className="mt-2">
@@ -133,7 +141,7 @@ export default function CustomerProfilePage() {
                   <ProfileSkeleton />
                 </>
               ) : (
-                <div className="space-y-6 sm:space-y-8">
+                <div className="space-y-6">
                   <ProfileMenu />
 
                   <ProfileAvatar
@@ -159,30 +167,30 @@ export default function CustomerProfilePage() {
                     </div>
                   </section>
 
-                  <section id="rewards" aria-label="Rewards" className="rounded-3xl border border-white/10 bg-[#171717] p-6 shadow-[0_16px_36px_rgba(0,0,0,0.34)] sm:p-8">
-                    <h2 className="text-lg font-semibold text-white">Rewards</h2>
-                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <section id="rewards" aria-label="Rewards" className="rounded-3xl border border-white/10 bg-[#171717] p-5 shadow-[0_14px_30px_rgba(0,0,0,0.30)] sm:p-6">
+                    <h2 className="text-base font-semibold text-white">Rewards</h2>
+                    <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                       <div className="rounded-2xl border border-white/10 bg-[#111111] p-4">
                         <p className="text-xs uppercase tracking-[0.12em] text-white/55">Current Points</p>
-                        <p className="mt-2 text-3xl font-semibold text-white">{rewardsPoints}</p>
+                        <p className="mt-1.5 text-2xl font-semibold text-white">{rewardsPoints}</p>
                       </div>
                       <div className="rounded-2xl border border-white/10 bg-[#111111] p-4">
                         <p className="text-xs uppercase tracking-[0.12em] text-white/55">Membership Level</p>
-                        <p className="mt-2 text-3xl font-semibold text-white">{membershipLevel}</p>
+                        <p className="mt-1.5 text-2xl font-semibold text-white">{membershipLevel}</p>
                       </div>
                     </div>
-                    <p className="mt-4 text-sm text-white/70">Earn more points with every order.</p>
+                    <p className="mt-3 text-sm text-white/70">Earn more points with every order.</p>
                   </section>
 
-                  <section aria-label="Bottom actions" className="rounded-3xl border border-white/10 bg-[#171717] p-6 shadow-[0_16px_36px_rgba(0,0,0,0.34)] sm:p-8">
-                    <h2 className="text-lg font-semibold text-white">Account Actions</h2>
+                  <section aria-label="Bottom actions" className="rounded-3xl border border-white/10 bg-[#171717] p-5 shadow-[0_14px_30px_rgba(0,0,0,0.30)] sm:p-6">
+                    <h2 className="text-base font-semibold text-white">Account Actions</h2>
 
-                    <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
                         disabled={saving || uploadProgress > 0}
-                        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 text-sm font-semibold text-white transition duration-300 hover:-translate-y-0.5 hover:border-[#FF6B00] disabled:opacity-60"
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-blue-300/35 bg-blue-500/12 px-4 text-sm font-semibold text-blue-100 transition duration-300 hover:border-blue-200 disabled:opacity-60"
                       >
                         <Camera className="h-4 w-4" aria-hidden="true" />
                         {uploadProgress > 0 ? "Uploading..." : "Change Profile Photo"}
@@ -193,7 +201,7 @@ export default function CustomerProfilePage() {
                         onClick={() => {
                           void doLogout();
                         }}
-                        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/5 px-4 text-sm font-semibold text-white transition duration-300 hover:-translate-y-0.5 hover:border-[#FF6B00]"
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-amber-300/35 bg-amber-500/12 px-4 text-sm font-semibold text-amber-100 transition duration-300 hover:border-amber-200"
                       >
                         <LogOut className="h-4 w-4" aria-hidden="true" />
                         Logout
@@ -201,7 +209,7 @@ export default function CustomerProfilePage() {
 
                       <a
                         href="mailto:support@chaapwale.in?subject=Delete%20Account%20Request"
-                        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-rose-300/35 bg-rose-400/10 px-4 text-sm font-semibold text-rose-100 transition duration-300 hover:-translate-y-0.5 hover:border-rose-200"
+                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-rose-300/35 bg-rose-400/10 px-4 text-sm font-semibold text-rose-100 transition duration-300 hover:border-rose-200"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                         Delete Account

@@ -30,7 +30,7 @@ const socialLinks = [
 
 export default function Footer() {
   return (
-    <footer className="relative overflow-hidden border-t border-white/10 bg-[#090909] px-4 pb-0 pt-16 sm:px-6 lg:px-8" aria-label="Footer">
+    <footer className="relative overflow-x-clip overflow-hidden border-t border-white/10 bg-[#090909] px-4 pb-0 pt-16 sm:px-6 lg:px-8" aria-label="Footer">
       <div className="pointer-events-none absolute -left-20 top-10 h-56 w-56 rounded-full bg-[#FF6B00]/12 blur-3xl" />
       <div className="pointer-events-none absolute -right-16 bottom-8 h-56 w-56 rounded-full bg-[#FFC107]/10 blur-3xl" />
 

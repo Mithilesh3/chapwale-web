@@ -124,7 +124,6 @@ export default function MenuManagement() {
     setCategoryImage,
     uploadCategoryImage,
     uploadMenuItemImage,
-    importFinalPdfMenu,
   } = useMenu();
   const { user } = useAdminAuth();
 
@@ -143,7 +142,6 @@ export default function MenuManagement() {
   const [deleteTarget, setDeleteTarget] = useState<MenuItem | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [importingFinalMenu, setImportingFinalMenu] = useState(false);
 
   const filteredItems = useMemo(() => {
     const matched = items.filter(
@@ -263,21 +261,6 @@ export default function MenuManagement() {
     }
   };
 
-  const handleImportFinalMenu = async () => {
-    try {
-      setImportingFinalMenu(true);
-      setActionError(null);
-      await importFinalPdfMenu(user?.uid ?? "");
-      setToastMessage("Final PDF menu imported with +20% pricing.");
-    } catch (nextError) {
-      const message = getSafeErrorMessage(nextError, "Unable to import final menu.");
-      setActionError(message);
-      setToastMessage(message);
-    } finally {
-      setImportingFinalMenu(false);
-    }
-  };
-
   if (!isConfigured) {
     return (
       <section className="rounded-2xl border border-red-500/40 bg-red-500/10 p-6 text-red-100">
@@ -308,15 +291,6 @@ export default function MenuManagement() {
           <MenuSearch value={searchValue} onChange={setSearchValue} />
 
           <div className="flex flex-col gap-2 sm:flex-row">
-            <button
-              type="button"
-              onClick={() => void handleImportFinalMenu()}
-              disabled={importingFinalMenu || busyId !== null}
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-[#FFC107]/60 bg-[#FFC107]/14 px-5 text-sm font-semibold text-[#FFE7A0] transition duration-300 hover:bg-[#FFC107]/22 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {importingFinalMenu ? "Importing..." : "Import Final PDF Menu (+20%)"}
-            </button>
-
             <button
               type="button"
               onClick={openCreateForm}

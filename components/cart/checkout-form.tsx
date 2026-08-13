@@ -1186,9 +1186,9 @@ export default function CheckoutForm() {
         </aside>
       </div>
       {checkoutToast ? (
-        <div className="pointer-events-none fixed bottom-5 right-5 z-50">
+        <div className="pointer-events-none fixed bottom-5 left-4 right-4 z-50 sm:left-auto sm:right-5">
           <div
-            className={`rounded-xl border px-4 py-3 text-sm font-medium text-white shadow-[0_12px_30px_rgba(0,0,0,0.35)] ${
+            className={`ml-auto max-w-md rounded-xl border px-4 py-3 text-sm font-medium text-white shadow-[0_12px_30px_rgba(0,0,0,0.35)] ${
               checkoutToast.kind === "error"
                 ? "border-red-400/40 bg-red-500/15"
                 : "border-emerald-400/40 bg-emerald-500/15"

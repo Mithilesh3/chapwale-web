@@ -46,13 +46,13 @@ function SpiceLevel({ level }: { level: "Mild" | "Medium" | "Hot" | "Extra Hot" 
   const count = level === "Mild" ? 1 : level === "Medium" ? 2 : level === "Hot" ? 3 : 4;
 
   return (
-    <div className="inline-flex h-[22px] items-center gap-1 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-2 text-[10px] font-medium text-[#4a4a4a]">
+    <div className="inline-flex h-5 items-center gap-1 rounded-full border border-[#E5E5E5] bg-[#FAFAFA] px-1.5 text-[9px] font-medium text-[#4a4a4a]">
       <span>{level}</span>
       <span className="inline-flex gap-1" aria-hidden="true">
         {[0, 1, 2, 3].map((dot) => (
           <span
             key={dot}
-            className={`h-1 w-1 rounded-full ${dot < count ? "bg-[#FF6B00]" : "bg-[#d8d8d8]"}`}
+            className={`h-[3px] w-[3px] rounded-full ${dot < count ? "bg-[#FF6B00]" : "bg-[#d8d8d8]"}`}
           />
         ))}
       </span>
@@ -118,50 +118,50 @@ function normalizeCategory(value: string): string {
 }
 
 const OFFICIAL_HALF_FULL_BY_DISH: Record<string, OfficialHalfFullPrice> = {
-  "malai-chaap": { half: 130, full: 240 },
-  "chatpata-chaap": { half: 120, full: 220 },
-  "afghani-chaap": { half: 130, full: 240 },
-  "kfc-latpata-chaap": { half: 140, full: 250 },
-  "achari-chaap": { half: 120, full: 230 },
-  "latpata-nagin-chaap": { half: 130, full: 230 },
-  "amritsari-chaap": { half: 120, full: 230 },
-  "jagga-daku-chaap": { half: 120, full: 230 },
-  "chilli-chaap": { half: 120, full: 220 },
-  "kfc-chaap": { half: 130, full: 220 },
+  "malai-chaap": { half: 149.50, full: 276 },
+  "chatpata-chaap": { half: 138, full: 253 },
+  "afghani-chaap": { half: 149.50, full: 276 },
+  "kfc-latpata-chaap": { half: 161, full: 287.50 },
+  "achari-chaap": { half: 138, full: 264.50 },
+  "latpata-nagin-chaap": { half: 149.50, full: 264.50 },
+  "amritsari-chaap": { half: 138, full: 264.50 },
+  "jagga-daku-chaap": { half: 138, full: 264.50 },
+  "chilli-chaap": { half: 138, full: 253 },
+  "kfc-chaap": { half: 149.50, full: 253 },
 
-  "paneer-tikka": { half: 120, full: 230 },
-  "paneer-malai-tikka": { half: 130, full: 250 },
-  "paneer-achari-tikka": { half: 120, full: 230 },
-  "paneer-hariyali-tikka": { half: 130, full: 250 },
+  "paneer-tikka": { half: 138, full: 264.50 },
+  "paneer-malai-tikka": { half: 149.50, full: 287.50 },
+  "paneer-achari-tikka": { half: 138, full: 264.50 },
+  "paneer-hariyali-tikka": { half: 149.50, full: 287.50 },
 
-  "paneer-chilli-fry": { half: 120, full: 180 },
-  "mushroom-chilli": { half: 130, full: 190 },
-  "potato-chilli": { half: 110, full: 170 },
-  "crispy-baby-corn-chilli": { half: 130, full: 210 },
-  "honey-chilli-potato": { half: 70, full: 120 },
-  "crispy-corn-chilli": { half: 110, full: 190 },
-  "paneer-65": { half: 120, full: 220 },
-  "paneer-kurkure": { half: 130, full: 250 },
+  "paneer-chilli-fry": { half: 138, full: 207 },
+  "mushroom-chilli": { half: 149.50, full: 218.50 },
+  "potato-chilli": { half: 126.50, full: 195.50 },
+  "crispy-baby-corn-chilli": { half: 149.50, full: 241.50 },
+  "honey-chilli-potato": { half: 80.50, full: 138 },
+  "crispy-corn-chilli": { half: 126.50, full: 218.50 },
+  "paneer-65": { half: 138, full: 253 },
+  "paneer-kurkure": { half: 149.50, full: 287.50 },
 
-  "veg-manchurian": { half: 90, full: 160 },
-  "paneer-manchurian": { half: 110, full: 180 },
+  "veg-manchurian": { half: 103.50, full: 184 },
+  "paneer-manchurian": { half: 126.50, full: 207 },
 
-  "veg-chaap-rogan-josh": { half: 160, full: 300 },
-  "kadhai-chaap": { half: 160, full: 300 },
-  "chaap-do-pyaza": { half: 160, full: 300 },
-  "soya-chaap-keema": { half: 160, full: 300 },
+  "veg-chaap-rogan-josh": { half: 184, full: 345 },
+  "kadhai-chaap": { half: 184, full: 345 },
+  "chaap-do-pyaza": { half: 184, full: 345 },
+  "soya-chaap-keema": { half: 184, full: 345 },
 
-  "mix-veg-noodles": { half: 90, full: 170 },
-  "paneer-noodles": { half: 80, full: 150 },
-  "veg-noodles": { half: 60, full: 120 },
-  "veg-hakka-noodles": { half: 90, full: 160 },
-  "veg-chilli-garlic-noodles": { half: 80, full: 140 },
+  "mix-veg-noodles": { half: 103.50, full: 195.50 },
+  "paneer-noodles": { half: 92, full: 172.50 },
+  "veg-noodles": { half: 69, full: 138 },
+  "veg-hakka-noodles": { half: 103.50, full: 184 },
+  "veg-chilli-garlic-noodles": { half: 92, full: 161 },
 
-  "chaap-dum-biryani": { half: 120, full: 230 },
-  "veg-fried-rice": { half: 60, full: 110 },
-  "mix-veg-fried-rice": { half: 80, full: 150 },
-  "paneer-fried-rice": { half: 80, full: 130 },
-  "veg-chilli-garlic-rice": { half: 70, full: 150 },
+  "chaap-dum-biryani": { half: 138, full: 264.50 },
+  "veg-fried-rice": { half: 69, full: 126.50 },
+  "mix-veg-fried-rice": { half: 92, full: 172.50 },
+  "paneer-fried-rice": { half: 92, full: 149.50 },
+  "veg-chilli-garlic-rice": { half: 80.50, full: 172.50 },
 };
 
 function getOfficialHalfFullPrice(name: string): OfficialHalfFullPrice | null {
@@ -369,9 +369,9 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
     <motion.article
       whileHover={{ y: -3 }}
       transition={{ duration: 0.22, ease: "easeOut" }}
-      className="group flex h-auto w-full max-w-[292px] flex-col overflow-hidden rounded-[16px] border border-[#EAEAEA] bg-white shadow-[0_3px_12px_rgba(15,23,42,0.08)] transition-all duration-[220ms] ease-in-out hover:shadow-[0_8px_20px_rgba(15,23,42,0.12)]"
+      className="group flex h-full w-full max-w-[292px] flex-col overflow-hidden rounded-[16px] border border-[#EAEAEA] bg-white shadow-[0_3px_12px_rgba(15,23,42,0.08)] transition-all duration-[220ms] ease-in-out hover:shadow-[0_8px_20px_rgba(15,23,42,0.12)]"
     >
-      <div className="relative h-[150px] w-full overflow-hidden rounded-t-[16px]">
+      <div className="relative h-[132px] w-full overflow-hidden rounded-t-[16px]">
         <Image
           src={imageSrc}
           alt={item.name}
@@ -399,24 +399,24 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col px-[14px] py-[12px]">
-        <h3 className="line-clamp-2 text-[16px] font-bold leading-5 tracking-tight text-[#1F1F1F]">{item.name}</h3>
+      <div className="flex flex-1 flex-col px-3 py-2.5">
+        <h3 className="line-clamp-2 text-[15px] font-bold leading-[1.25] tracking-tight text-[#1F1F1F]">{item.name}</h3>
 
         {item.description ? (
-          <p className="mt-px line-clamp-2 text-[12px] leading-[17px] text-[#686868]">{item.description}</p>
+          <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-[#686868]">{item.description}</p>
         ) : null}
 
-        <p className="mt-[5px] text-[18px] font-bold text-[#FF5A00]">
+        <p className="mt-1 text-[17px] font-bold text-[#FF5A00]">
           {hasHalfFull ? `From ${formatPrice(officialHalfFull.half)}` : formatPrice(item.price)}
         </p>
 
         {hasHalfFull ? (
-          <div className="mt-[6px] grid grid-cols-2 gap-1.5">
+          <div className="mt-[5px] grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={() => setSelectedVariant("half")}
               className={[
-                "inline-flex h-[31px] items-center justify-center rounded-[16px] border px-1 text-[11px] font-semibold transition-all duration-200",
+                "inline-flex h-[29px] items-center justify-center rounded-[14px] border px-1 text-[11px] font-semibold transition-all duration-200",
                 selectedVariant === "half"
                   ? "border-[#FF6B00] bg-[#FFF4EA] text-[#FF5A00]"
                   : "border-[#E2E2E2] bg-white text-[#333333] hover:border-[#ffd0b3]",
@@ -428,7 +428,7 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
               type="button"
               onClick={() => setSelectedVariant("full")}
               className={[
-                "inline-flex h-[31px] items-center justify-center rounded-[16px] border px-1 text-[11px] font-semibold transition-all duration-200",
+                "inline-flex h-[29px] items-center justify-center rounded-[14px] border px-1 text-[11px] font-semibold transition-all duration-200",
                 selectedVariant === "full"
                   ? "border-[#FF6B00] bg-[#FFF4EA] text-[#FF5A00]"
                   : "border-[#E2E2E2] bg-white text-[#333333] hover:border-[#ffd0b3]",
@@ -439,7 +439,7 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
           </div>
         ) : null}
 
-        <div className="mt-[5px] flex items-center justify-between gap-2">
+        <div className="mt-1 flex items-center justify-between gap-2">
           <SpiceLevel level={item.spiceLevel} />
           {!item.isAvailable ? (
             <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-600">
@@ -455,8 +455,8 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
           addLabel="+ ADD"
           decreaseLabel="−"
           increaseLabel="+"
-          addButtonClassName="mt-[7px] inline-flex h-[38px] w-full items-center justify-center rounded-[20px] border border-[#FF6B00] bg-[#FF6B00] px-4 text-[12px] font-bold tracking-[0.04em] text-white transition-all duration-[180ms] ease-in-out hover:-translate-y-[1px] hover:bg-[#eb6300] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
-          quantityWrapClassName="mt-[7px] inline-flex h-[38px] w-full items-center justify-between rounded-[20px] border border-[#E2E2E2] bg-white px-3"
+          addButtonClassName="mt-1.5 inline-flex h-[34px] w-full items-center justify-center rounded-[18px] border border-[#FF6B00] bg-[#FF6B00] px-4 text-[11px] font-bold tracking-[0.04em] text-white transition-all duration-[180ms] ease-in-out hover:-translate-y-[1px] hover:bg-[#eb6300] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
+          quantityWrapClassName="mt-1.5 inline-flex h-[34px] w-full items-center justify-between rounded-[18px] border border-[#E2E2E2] bg-white px-3"
           quantityButtonClassName="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-[#E6E6E6] px-2 text-[14px] font-bold leading-none text-[#FF5A00] transition-all duration-[180ms] ease-in-out hover:bg-[#fff3eb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
           quantityValueClassName="text-[12px] font-bold text-[#1f1f1f]"
         />
@@ -597,6 +597,24 @@ export default function SignatureMenuPage() {
     [activeChip, sections, resolveSectionId]
   );
 
+  const scrollToCategoryTarget = useCallback((targetId: string) => {
+    const tryScroll = (attempt: number) => {
+      const element = document.getElementById(targetId);
+      if (element) {
+        element.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+
+      if (attempt < 3) {
+        window.requestAnimationFrame(() => {
+          tryScroll(attempt + 1);
+        });
+      }
+    };
+
+    tryScroll(0);
+  }, []);
+
   useEffect(() => {
     if (sections.length === 0) {
       return;
@@ -614,11 +632,11 @@ export default function SignatureMenuPage() {
         setActiveChip(resolvedHash);
 
         if (resolvedHash === "all") {
-          document.getElementById("menu-dishes")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          scrollToCategoryTarget("menu-dishes");
           return;
         }
 
-        document.getElementById(resolvedHash)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrollToCategoryTarget(resolvedHash);
       });
     };
 
@@ -628,7 +646,7 @@ export default function SignatureMenuPage() {
     return () => {
       window.removeEventListener("hashchange", applyHash);
     };
-  }, [sections, resolveSectionId]);
+  }, [sections, resolveSectionId, scrollToCategoryTarget]);
 
   useEffect(() => {
     if (sections.length === 0) {
@@ -669,7 +687,7 @@ export default function SignatureMenuPage() {
     if (resolvedId === "all") {
       setActiveChip("all");
       window.history.replaceState(null, "", "/menu#all");
-      document.getElementById("menu-dishes")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      scrollToCategoryTarget("menu-dishes");
       return;
     }
 
@@ -679,7 +697,7 @@ export default function SignatureMenuPage() {
 
     setActiveChip(resolvedId);
     window.history.replaceState(null, "", `/menu#${resolvedId}`);
-    document.getElementById(resolvedId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToCategoryTarget(resolvedId);
   };
 
   return (
@@ -752,19 +770,20 @@ export default function SignatureMenuPage() {
           </motion.div>
         </section>
 
-        <section id="menu-categories" className="px-4 py-7 sm:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-[1500px] rounded-[28px] border border-[#ececec] bg-white px-4 py-7 shadow-[0_14px_30px_rgba(15,23,42,0.07)] sm:px-7 sm:py-7 lg:px-8">
-            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FF6B00]">Browse Menu</p>
-                <h2 className="text-[28px] font-bold leading-tight tracking-tight text-[#121212] sm:text-[34px]">Our Categories</h2>
+        <section id="menu-categories" className="scroll-mt-[122px] px-4 py-6 sm:px-6 sm:py-7 lg:px-8">
+          <div className="mx-auto w-full max-w-[1380px] rounded-[24px] border border-[#ececec] bg-white px-4 py-5 shadow-[0_10px_24px_rgba(15,23,42,0.06)] sm:px-6 sm:py-6 lg:px-7">
+            <div className="mb-4 flex flex-col gap-1.5 sm:mb-5 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FF6B00]">Browse Menu</p>
+                <h2 className="text-[24px] font-bold leading-tight tracking-tight text-[#121212] sm:text-[29px]">Our Categories</h2>
               </div>
-              <p className="pb-1 text-sm font-medium text-[#666666]">Choose a category</p>
+              <p className="text-xs font-medium text-[#666666] sm:pb-1 sm:text-sm">Choose a category</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7">
-              {categoryChips.map((chip) => {
+            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-5 sm:gap-y-8 md:grid-cols-4 lg:grid-cols-7 lg:gap-x-4 lg:gap-y-10 xl:grid-cols-7 xl:gap-x-5">
+              {categoryChips.map((chip, index) => {
                 const isActive = activeChip === chip.id;
+                const shouldCenterSecondRowStart = categoryChips.length === 13 && index === 7;
 
                 return (
                   <button
@@ -774,13 +793,18 @@ export default function SignatureMenuPage() {
                     onClick={() => handleChipClick(chip.id)}
                     aria-pressed={isActive}
                     className={[
-                      "group flex h-[180px] w-full max-w-[155px] justify-self-center flex-col items-center justify-center gap-2.5 rounded-[18px] border border-[#eeeeee] px-[10px] py-[14px] text-center shadow-[0_8px_18px_rgba(16,24,40,0.08)] transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2",
-                      isActive
-                        ? "border-[1.5px] border-[#ff5a1f] bg-[#fff8f2] shadow-[0_10px_22px_rgba(255,90,31,0.18)]"
-                        : "bg-white hover:-translate-y-[3px] hover:border-[#ff5a1f] hover:shadow-[0_12px_24px_rgba(16,24,40,0.13)]",
+                      "group flex w-full min-w-0 flex-col items-center justify-start gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2",
+                      shouldCenterSecondRowStart ? "lg:col-start-2 xl:col-start-2" : "",
                     ].join(" ")}
                   >
-                    <div className="relative h-[72px] w-[72px] overflow-hidden rounded-[9999px] bg-white shadow-[0_8px_16px_rgba(15,23,42,0.16)] sm:h-[76px] sm:w-[76px] lg:h-[80px] lg:w-[80px]">
+                    <div
+                      className={[
+                        "relative h-[82px] w-[82px] overflow-hidden rounded-full shadow-[0_8px_18px_rgba(15,23,42,0.18)] transition-all duration-200 sm:h-[96px] sm:w-[96px] lg:h-[112px] lg:w-[112px] xl:h-[120px] xl:w-[120px]",
+                        isActive
+                          ? "ring-2 ring-[#FF6B00] ring-offset-2 ring-offset-white"
+                          : "group-hover:scale-[1.02]",
+                      ].join(" ")}
+                    >
                       <CategoryCardImage
                         key={`${chip.id}-${chip.imageSrc}-${chip.fallbackImageSrc}`}
                         src={chip.imageSrc}
@@ -790,8 +814,8 @@ export default function SignatureMenuPage() {
                     </div>
 
                     <div className="space-y-0.5">
-                      <h3 className="line-clamp-2 text-[15px] font-bold leading-[1.2] text-[#191919]">{chip.label}</h3>
-                      <p className="text-[12px] font-medium text-[#666666]">
+                      <h3 className={["line-clamp-2 text-[13px] font-semibold leading-[1.25] sm:text-[14px]", isActive ? "text-[#FF6B00]" : "text-[#191919]"].join(" ")}>{chip.label}</h3>
+                      <p className="text-[11px] font-medium text-[#666666]">
                         {chip.count} {chip.count === 1 ? "dish" : "dishes"}
                       </p>
                     </div>
@@ -802,7 +826,7 @@ export default function SignatureMenuPage() {
           </div>
         </section>
 
-        <section id="menu-dishes" className="px-4 py-14 sm:px-6 lg:px-8">
+        <section id="menu-dishes" className="scroll-mt-[122px] px-4 py-14 sm:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-12">
             {error ? (
               <div className="rounded-2xl border border-red-500/45 bg-red-500/12 px-4 py-3 text-sm text-red-100">{error}</div>
@@ -840,7 +864,7 @@ export default function SignatureMenuPage() {
                     {section.title}
                   </h2>
 
-                  <div className="grid grid-cols-1 items-start justify-items-center gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid grid-cols-1 items-stretch justify-items-center gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {section.items.map((item) => (
                       <MenuCard
                         key={`${section.id}-${item.id}`}

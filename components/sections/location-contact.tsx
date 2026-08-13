@@ -6,7 +6,7 @@ export default function LocationContact() {
     <section
       id="contact"
       aria-labelledby="location-contact-heading"
-      className="relative bg-[#090909] px-4 py-20 sm:px-6 lg:px-8"
+      className="relative overflow-x-clip bg-[#090909] px-4 py-20 sm:px-6 lg:px-8"
     >
       <div className="pointer-events-none absolute left-0 top-10 h-52 w-52 -translate-x-1/3 rounded-full bg-[#FF6B00]/10 blur-3xl sm:h-72 sm:w-72" />
       <div className="pointer-events-none absolute bottom-8 right-0 h-52 w-52 translate-x-1/3 rounded-full bg-[#FFC107]/10 blur-3xl sm:h-72 sm:w-72" />

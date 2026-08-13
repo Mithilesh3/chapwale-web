@@ -57,7 +57,6 @@ type UseMenuValue = {
   setCategoryImage: (categoryId: string, image: string) => Promise<void>;
   uploadCategoryImage: (categoryId: string, file: File) => Promise<void>;
   uploadMenuItemImage: (file: File, slugSource: string) => Promise<string>;
-  importFinalPdfMenu: (adminUid: string) => Promise<void>;
 };
 
 function buildVariants(values: MenuFormValues) {
@@ -625,56 +624,6 @@ export function useMenu(): UseMenuValue {
     return uploadMenuImage(file, slugSource, "menu");
   };
 
-  const importFinalPdfMenu = async (adminUid: string): Promise<void> => {
-    if (!db) {
-      throw new Error("Firestore is not configured.");
-    }
-
-    if (!adminUid.trim()) {
-      throw new Error("Admin session is invalid. Please sign in again.");
-    }
-
-    const multiplier = 1.2;
-    const batch = writeBatch(db);
-
-    for (const item of items) {
-      const variants = item.variants.map((variant) => ({
-        ...variant,
-        price: Math.round(variant.price * multiplier),
-      }));
-
-      const singlePrice = Math.round(item.singlePrice * multiplier);
-      const halfPrice = item.halfPrice > 0 ? Math.round(item.halfPrice * multiplier) : 0;
-      const fullPrice = item.fullPrice > 0 ? Math.round(item.fullPrice * multiplier) : 0;
-      const offerPrice = item.offerPrice > 0 ? Math.round(item.offerPrice * multiplier) : 0;
-      const displayPrice =
-        offerPrice > 0
-          ? offerPrice
-          : item.pricingModel === "half_full"
-            ? variants.find((variant) => variant.id === "half")?.price ?? halfPrice
-            : singlePrice;
-
-      batch.update(doc(db, "menu", item.id), {
-        variants,
-        singlePrice,
-        halfPrice,
-        fullPrice,
-        offerPrice,
-        price: displayPrice,
-        discountPrice: offerPrice,
-        updatedBy: adminUid,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    setBusyId("import-final-menu");
-    try {
-      await batch.commit();
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   return {
     items,
     categories,
@@ -697,6 +646,5 @@ export function useMenu(): UseMenuValue {
     setCategoryImage,
     uploadCategoryImage,
     uploadMenuItemImage,
-    importFinalPdfMenu,
   };
 }
