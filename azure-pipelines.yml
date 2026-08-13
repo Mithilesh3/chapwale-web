@@ -38,9 +38,14 @@ stages:
 
                 cd $(appPath)
 
+                echo "Stopping previous Next.js build..."
+
+                pkill -f "next build" || true
+
                 echo "Cleaning previous build..."
 
-                rm -rf node_modules .next
+                rm -rf .next
+                rm -f .next/lock
 
                 echo "Installing dependencies..."
 
@@ -49,7 +54,7 @@ stages:
                 npm config set fetch-retry-maxtimeout 120000
                 npm config set fetch-timeout 300000
 
-                npm ci --no-audit --no-fund
+                npm ci --prefer-offline --no-audit --no-fund
 
                 echo "Building Next.js application..."
 
@@ -62,3 +67,5 @@ stages:
                 pm2 save
 
                 echo "Deployment completed successfully."
+
+              failOnStdErr: false
