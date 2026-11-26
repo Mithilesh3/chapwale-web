@@ -208,7 +208,7 @@ export default function CustomerProfilePage() {
                       </button>
 
                       <a
-                        href="mailto:support@chaapwale.in?subject=Delete%20Account%20Request"
+                        href="mailto:chaapwale.comjaunpur@gmail.com?subject=Delete%20Account%20Request"
                         className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-rose-300/35 bg-rose-400/10 px-4 text-sm font-semibold text-rose-100 transition duration-300 hover:border-rose-200"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />

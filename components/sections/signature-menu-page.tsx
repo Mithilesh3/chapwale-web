@@ -164,7 +164,7 @@ const OFFICIAL_HALF_FULL_BY_DISH: Record<string, OfficialHalfFullPrice> = {
   "veg-chilli-garlic-rice": { half: 80.50, full: 172.50 },
 };
 
-function getOfficialHalfFullPrice(name: string): OfficialHalfFullPrice | null {
+export function getOfficialHalfFullPrice(name: string): OfficialHalfFullPrice | null {
   const key = normalizeCategory(name);
   return OFFICIAL_HALF_FULL_BY_DISH[key] ?? null;
 }
@@ -293,7 +293,7 @@ function resolveCategoryImage(categoryId: string, categoryLabel: string): string
   return "";
 }
 
-function getDishImage(itemName: string, sectionId: string, category: string): string {
+export function getDishImage(itemName: string, sectionId: string, category: string): string {
   const normalizedName = normalizeCategory(itemName);
   const dishImage = DISH_IMAGE_BY_NAME[normalizedName];
 
@@ -648,39 +648,6 @@ export default function SignatureMenuPage() {
     };
   }, [sections, resolveSectionId, scrollToCategoryTarget]);
 
-  useEffect(() => {
-    if (sections.length === 0) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-
-        if (!visible[0]) {
-          return;
-        }
-
-        const id = visible[0].target.id;
-        setActiveChip(id);
-        window.history.replaceState(null, "", `/menu#${id}`);
-      },
-      {
-        rootMargin: "-35% 0px -55% 0px",
-        threshold: [0.15, 0.35, 0.6],
-      }
-    );
-
-    for (const section of sections) {
-      const element = document.getElementById(section.id);
-      if (element) {
-        observer.observe(element);
-      }
-    }
-
-    return () => observer.disconnect();
-  }, [sections]);
-
   const handleChipClick = (id: string) => {
     const resolvedId = resolveSectionId(id);
 
@@ -726,13 +693,13 @@ export default function SignatureMenuPage() {
             className="relative mx-auto flex w-full max-w-7xl flex-col items-start gap-6"
           >
             <Image
-              src="/images/branding/image.png"
-              alt="ChaapWale - Authentic Tandoori Treats"
-              width={640}
-              height={220}
+              src="/images/branding/chaapwale-logo.jpg"
+              alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
+              width={1200}
+              height={478}
               quality={75}
               priority
-              className="h-auto w-[190px] object-contain sm:w-[220px]"
+              className="h-auto w-[190px] rounded-md object-contain sm:w-[220px]"
             />
 
             <div className="space-y-4">
@@ -750,7 +717,7 @@ export default function SignatureMenuPage() {
 
             <div className="flex flex-wrap gap-3 pt-1">
               <Link
-                href="https://wa.me/919999999999"
+                href="https://wa.me/919278309911"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center rounded-full border border-[#FF6B00]/65 bg-[#FF6B00]/18 px-5 py-2.5 text-sm font-semibold text-white transition duration-300 hover:bg-[#FF6B00]/28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
@@ -781,9 +748,8 @@ export default function SignatureMenuPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-5 sm:gap-y-8 md:grid-cols-4 lg:grid-cols-7 lg:gap-x-4 lg:gap-y-10 xl:grid-cols-7 xl:gap-x-5">
-              {categoryChips.map((chip, index) => {
+              {categoryChips.map((chip) => {
                 const isActive = activeChip === chip.id;
-                const shouldCenterSecondRowStart = categoryChips.length === 13 && index === 7;
 
                 return (
                   <button
@@ -792,10 +758,7 @@ export default function SignatureMenuPage() {
                     type="button"
                     onClick={() => handleChipClick(chip.id)}
                     aria-pressed={isActive}
-                    className={[
-                      "group flex w-full min-w-0 flex-col items-center justify-start gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2",
-                      shouldCenterSecondRowStart ? "lg:col-start-2 xl:col-start-2" : "",
-                    ].join(" ")}
+                    className="group flex w-full min-w-0 flex-col items-center justify-start gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] focus-visible:ring-offset-2"
                   >
                     <div
                       className={[

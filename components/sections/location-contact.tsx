@@ -32,7 +32,7 @@ export default function LocationContact() {
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.14em] text-white/70">Address</p>
                   <p className="mt-1 text-base text-white/90">
-                    River View Arcade Mall, Gomti Nagar Extension, Lucknow
+                    T D College Road, 630, opposite Sai Mandir, Husainabad, Jaunpur, UP 222002
                   </p>
                 </div>
               </div>
@@ -42,10 +42,10 @@ export default function LocationContact() {
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.14em] text-white/70">Phone</p>
                   <a
-                    href="tel:+911234567890"
+                    href="tel:+919278309911"
                     className="mt-1 inline-block text-base text-white/90 transition duration-300 hover:text-white"
                   >
-                    +91 12345 67890
+                    +91 92783 09911
                   </a>
                 </div>
               </div>
@@ -55,10 +55,10 @@ export default function LocationContact() {
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.14em] text-white/70">Email</p>
                   <a
-                    href="mailto:hello@chaapwale.in"
+                    href="mailto:chaapwale.comjaunpur@gmail.com"
                     className="mt-1 inline-block text-base text-white/90 transition duration-300 hover:text-white"
                   >
-                    hello@chaapwale.in
+                    chaapwale.comjaunpur@gmail.com
                   </a>
                 </div>
               </div>
@@ -74,7 +74,7 @@ export default function LocationContact() {
 
             <div className="mt-8 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap">
               <Link
-                href="https://wa.me/911234567890?text=Hi%20ChaapWale%2C%20I%20want%20to%20place%20an%20order."
+                href="https://wa.me/919278309911?text=Hi%20ChaapWale%2C%20I%20want%20to%20place%20an%20order."
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#25D366]/60 bg-[#25D366]/14 px-4 py-2.5 text-sm font-semibold text-white transition duration-300 hover:-translate-y-0.5 hover:bg-[#25D366]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] sm:w-auto"
@@ -84,7 +84,7 @@ export default function LocationContact() {
               </Link>
 
               <Link
-                href="https://maps.google.com/?q=River+View+Arcade+Mall+Gomti+Nagar+Extension+Lucknow"
+                href="https://maps.google.com/?q=T+D+College+Road+630+opposite+Sai+Mandir+Husainabad+Jaunpur+Uttar+Pradesh+222002"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#FF6B00]/60 bg-[#FF6B00]/14 px-4 py-2.5 text-sm font-semibold text-white transition duration-300 hover:-translate-y-0.5 hover:bg-[#FF6B00]/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] sm:w-auto"
@@ -99,7 +99,7 @@ export default function LocationContact() {
             <div className="relative flex h-full min-h-[380px] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#171717] via-[#111111] to-[#0d0d0d]">
               <iframe
                 title="ChaapWale Location on Google Maps"
-                src="https://www.google.com/maps?q=River+View+Arcade+Mall+Gomti+Nagar+Extension+Lucknow&output=embed"
+                src="https://www.google.com/maps?q=T+D+College+Road+630+opposite+Sai+Mandir+Husainabad+Jaunpur+Uttar+Pradesh+222002&output=embed"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
                 className="absolute inset-0 h-full w-full"
@@ -108,7 +108,7 @@ export default function LocationContact() {
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/55 to-transparent" />
 
               <Link
-                href="https://maps.google.com/?q=River+View+Arcade+Mall+Gomti+Nagar+Extension+Lucknow"
+                href="https://maps.google.com/?q=T+D+College+Road+630+opposite+Sai+Mandir+Husainabad+Jaunpur+Uttar+Pradesh+222002"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#090909]/75 px-4 py-2 text-sm font-semibold text-white backdrop-blur-md transition duration-300 hover:bg-[#090909] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"

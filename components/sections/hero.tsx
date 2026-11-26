@@ -37,7 +37,7 @@ export default function Hero() {
       <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-black/65 to-[#090909]/95" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_78%_32%,rgba(255,107,0,0.20),transparent_42%)]" />
 
-      <div className="relative mx-auto flex min-h-screen w-full max-w-7xl items-center px-4 pb-14 pt-24 sm:px-6 sm:pb-16 sm:pt-28 lg:px-8 lg:pb-20">
+      <div className="relative mx-auto flex min-h-screen w-full max-w-7xl items-center px-4 pb-14 pt-32 sm:px-6 sm:pb-16 sm:pt-28 lg:px-8 lg:pb-20">
         <div className="grid w-full items-center gap-10 lg:grid-cols-2 lg:gap-12">
           <div
             className={[
@@ -95,6 +95,7 @@ export default function Hero() {
               <Image
                 src="/images/categories/malai-chaap.jpg"
                 alt="Premium chaap platter with smoky glaze"
+                loading="eager"
                 width={1200}
                 height={1600}
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 420px, 460px"

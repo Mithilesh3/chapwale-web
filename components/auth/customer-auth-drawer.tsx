@@ -144,19 +144,31 @@ export default function CustomerAuthDrawer({
   const otpVerifyInFlightRef = useRef(false);
   const clearRecaptchaVerifier = useCallback(() => {
     const container = recaptchaContainerRef.current;
+    const verifier = recaptchaVerifierRef.current;
 
-    if (recaptchaVerifierRef.current) {
-      debugPhoneAuth("recaptcha.clear");
-      recaptchaVerifierRef.current.clear();
-      recaptchaVerifierRef.current = null;
-    }
-
+    // Detach the ref first so a failing clear() can never leave a destroyed verifier behind.
+    recaptchaVerifierRef.current = null;
     recaptchaWidgetIdRef.current = null;
     recaptchaRenderPromiseRef.current = null;
 
-    // Remove any stale widget DOM to avoid duplicate render conflicts.
+    if (verifier) {
+      debugPhoneAuth("recaptcha.clear");
+      try {
+        verifier.clear();
+      } catch (clearError) {
+        // clear() throws if the verifier was already destroyed; it is safe to ignore here.
+        debugPhoneAuth("recaptcha.clear.ignored", {
+          code: getFirebaseErrorCode(clearError),
+        });
+      }
+    }
+
+    // Firebase's invisible verifier renders straight into the element it is given and its
+    // clear() does not unregister that element from grecaptcha. Each verifier therefore gets
+    // its own throwaway child element (see ensureRecaptchaVerifier); dropping it here
+    // guarantees the next verifier never renders into an element grecaptcha already used.
     if (container) {
-      container.innerHTML = "";
+      container.replaceChildren();
     }
   }, []);
 
@@ -265,11 +277,14 @@ export default function CustomerAuthDrawer({
     const auth = getCustomerAuthInstance();
     auth.tenantId = null;
 
-    // Ensure clean container before creating a new verifier instance.
-    container.innerHTML = "";
+    // Render every verifier into a brand-new element. grecaptcha refuses to render twice into
+    // the same element ("reCAPTCHA has already been rendered in this element"), and the
+    // container itself stays mounted for the whole drawer session.
+    const recaptchaHost = document.createElement("div");
+    container.replaceChildren(recaptchaHost);
 
     debugPhoneAuth("recaptcha.create.start");
-    const verifier = new RecaptchaVerifier(auth, container, {
+    const verifier = new RecaptchaVerifier(auth, recaptchaHost, {
       size: "invisible",
     });
     recaptchaVerifierRef.current = verifier;

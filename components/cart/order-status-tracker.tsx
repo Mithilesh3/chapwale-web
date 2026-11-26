@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { MessageCircleMore, Phone, Store } from "lucide-react";
 import EstimatedDelivery from "../orders/EstimatedDelivery";
 import OrderSummary from "../orders/OrderSummary";
@@ -18,6 +18,14 @@ type OrderStatusTrackerProps = {
 
 function normalizeContactNumber(value: string): string {
   return value.replace(/\D/g, "");
+}
+
+const subscribeNoop = () => () => {};
+
+// false during server render and hydration, true afterwards. Firebase only exists in the
+// browser, so tracking state must not be rendered until then (avoids a hydration mismatch).
+function useIsClient(): boolean {
+  return useSyncExternalStore(subscribeNoop, () => true, () => false);
 }
 
 export default function OrderStatusTracker({
@@ -39,8 +47,9 @@ export default function OrderStatusTracker({
     () => normalizeContactNumber(settings.whatsappNumber),
     [settings.whatsappNumber]
   );
+  const isClient = useIsClient();
 
-  if (!isConfigured) {
+  if (isClient && !isConfigured) {
     return (
       <div className="rounded-2xl border border-red-500/35 bg-red-500/10 p-4 text-sm text-red-100">
         Order tracking is unavailable right now.
@@ -48,7 +57,7 @@ export default function OrderStatusTracker({
     );
   }
 
-  if (loading) {
+  if (!isClient || loading) {
     return (
       <div className="rounded-2xl border border-white/10 bg-white/5 p-5 text-sm text-white/70">
         <div className="h-5 w-44 animate-pulse rounded bg-white/10" />
@@ -129,7 +138,7 @@ export default function OrderStatusTracker({
           Call
         </a>
         <a
-          href={whatsappDigits ? `https://wa.me/${whatsappDigits}` : "https://wa.me/919999999999"}
+          href={whatsappDigits ? `https://wa.me/${whatsappDigits}` : "https://wa.me/919278309911"}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs font-semibold text-white transition hover:border-[#FF6B00]"

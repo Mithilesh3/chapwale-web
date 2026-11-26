@@ -23,7 +23,7 @@ const socialLinks = [
   },
   {
     label: "WhatsApp",
-    href: "https://wa.me/911234567890",
+    href: "https://wa.me/919278309911",
     Icon: MessageCircle,
   },
 ] as const;
@@ -39,13 +39,14 @@ export default function Footer() {
           <div className="flex flex-col items-center sm:items-start">
             <Link href="/" className="inline-flex items-center" aria-label="ChaapWale home">
               <Image
-                src="/images/branding/image.png"
-                alt="ChaapWale - Authentic Tandoori Treats"
-                width={640}
-                height={220}
+                src="/images/branding/chaapwale-logo.jpg"
+                alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
+                width={1200}
+                height={478}
+                loading="eager"
                 quality={75}
                 sizes="180px"
-                className="h-auto w-[180px] object-contain"
+                className="h-auto w-[180px] rounded-md object-contain"
               />
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-white/70">
@@ -74,26 +75,26 @@ export default function Footer() {
             <ul className="mt-4 space-y-3">
               <li>
                 <a
-                  href="tel:+911234567890"
+                  href="tel:+919278309911"
                   className="inline-flex items-start justify-center gap-2 text-sm text-white/75 transition duration-300 hover:text-[#FF6B00] sm:justify-start"
                 >
                   <Phone className="mt-0.5 h-4 w-4" aria-hidden="true" />
-                  +91 12345 67890
+                  +91 92783 09911
                 </a>
               </li>
               <li>
                 <a
-                  href="mailto:hello@chaapwale.in"
+                  href="mailto:chaapwale.comjaunpur@gmail.com"
                   className="inline-flex items-start justify-center gap-2 text-sm text-white/75 transition duration-300 hover:text-[#FF6B00] sm:justify-start"
                 >
                   <Mail className="mt-0.5 h-4 w-4" aria-hidden="true" />
-                  hello@chaapwale.in
+                  chaapwale.comjaunpur@gmail.com
                 </a>
               </li>
               <li>
                 <p className="inline-flex items-start justify-center gap-2 text-sm text-white/75 sm:justify-start">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  River View Arcade Mall, Gomti Nagar Extension, Lucknow
+                  T D College Road, 630, opposite Sai Mandir, Husainabad, Jaunpur, UP 222002
                 </p>
               </li>
               <li>

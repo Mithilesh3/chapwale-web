@@ -898,7 +898,7 @@ export default function CheckoutForm() {
   return (
     <section
       className="relative bg-[#090909] px-4 pb-20 sm:px-6 lg:px-8"
-      style={{ paddingTop: `${NAVBAR_TOTAL_OFFSET_PX}px` }}
+      style={{ paddingTop: `${NAVBAR_TOTAL_OFFSET_PX + 32}px` }}
       aria-labelledby="checkout-title"
     >
       <div className="mx-auto grid w-full max-w-7xl gap-8 lg:grid-cols-[1.2fr_0.8fr]">

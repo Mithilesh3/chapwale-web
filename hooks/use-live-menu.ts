@@ -254,6 +254,43 @@ function normalizeCategoryKey(value: string): string {
     .replace(/^-|-$/g, "");
 }
 
+// Categories removed from the customer-facing menu, matched by category id, slug or name.
+// Their Firestore records (and their dishes) are left untouched; delete a key here to show
+// the category again.
+const HIDDEN_MENU_CATEGORY_KEYS: ReadonlySet<string> = new Set(["dosa", "cat-dosa"]);
+
+function isHiddenMenuCategoryKey(value: string | undefined): boolean {
+  return HIDDEN_MENU_CATEGORY_KEYS.has(normalizeCategoryKey(value ?? ""));
+}
+
+function isHiddenMenuCategory(category: MenuCategory): boolean {
+  return [category.id, category.slug, category.name].some(isHiddenMenuCategoryKey);
+}
+
+function isItemInHiddenMenuCategory(item: CustomerMenuItem): boolean {
+  return [item.categoryId, item.category].some(isHiddenMenuCategoryKey);
+}
+
+// Individual dishes removed from the customer-facing menu, matched by exact document id.
+// Their categories stay visible and their Firestore records are left untouched; delete an id
+// here to show the dish again.
+const HIDDEN_MENU_ITEM_IDS: ReadonlySet<string> = new Set([
+  // Spring Rolls: only Veg Spring Roll stays on the menu.
+  "item-spring-rolls-paneer-spring-roll",
+  "item-spring-rolls-mushroom-spring-roll",
+  "item-spring-rolls-cheese-spring-roll",
+  "item-spring-rolls-mix-spring-roll",
+  // Breads & Beverages: only Rumali Roti and French Fries stay on the menu.
+  "item-breads-beverages-tandoori-roti-butter",
+  "item-breads-beverages-garlic-naan-cheese",
+  "item-breads-beverages-cold-coffee-ice-cream",
+  "item-breads-beverages-hot-coffee",
+]);
+
+function isHiddenMenuItem(item: CustomerMenuItem): boolean {
+  return HIDDEN_MENU_ITEM_IDS.has(item.id) || isItemInHiddenMenuCategory(item);
+}
+
 function buildSections(items: CustomerMenuItem[], categories: MenuCategory[]): CustomerMenuSection[] {
   const visibleCategories = sortCategories(
     categories.filter((category) => category.name.trim().length > 0 && !category.isDeleted && !category.isHidden)
@@ -516,19 +553,32 @@ export function useLiveMenu(): UseLiveMenuValue {
     };
   }, [canUseRestFallback, restProjectId]);
 
-  const sections = useMemo(() => buildSections(menuItems, categories), [categories, menuItems]);
+  const visibleMenuItems = useMemo(
+    () => menuItems.filter((item) => !isHiddenMenuItem(item)),
+    [menuItems]
+  );
+
+  const visibleCategories = useMemo(
+    () => categories.filter((category) => !isHiddenMenuCategory(category)),
+    [categories]
+  );
+
+  const sections = useMemo(
+    () => buildSections(visibleMenuItems, visibleCategories),
+    [visibleCategories, visibleMenuItems]
+  );
 
   const featuredItems = useMemo(
-    () => sortItems(menuItems.filter((item) => item.isFeatured)).slice(0, 8),
-    [menuItems]
+    () => sortItems(visibleMenuItems.filter((item) => item.isFeatured)).slice(0, 8),
+    [visibleMenuItems]
   );
 
   return {
     loading: loadingMenu || loadingCategories,
     error,
     isConfigured,
-    menuItems,
-    categories,
+    menuItems: visibleMenuItems,
+    categories: visibleCategories,
     sections,
     featuredItems,
   };

@@ -222,14 +222,15 @@ export default function Navbar() {
             className="inline-flex w-[140px] items-center self-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] sm:w-[150px] lg:w-[220px]"
           >
             <Image
-              src="/images/branding/image.png"
-              alt="ChaapWale - Authentic Tandoori Treats"
-              width={640}
-              height={220}
+              src="/images/branding/chaapwale-logo.jpg"
+              alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
+              width={1200}
+              height={478}
               priority
+              loading="eager"
               quality={75}
               sizes="(max-width: 639px) 140px, (max-width: 1023px) 150px, 220px"
-              className="h-auto w-full object-contain object-left lg:h-[60px] lg:w-auto lg:max-w-full"
+              className="h-auto w-full rounded-md object-contain object-left lg:h-[60px] lg:w-auto lg:max-w-full"
             />
           </Link>
 
@@ -301,13 +302,13 @@ export default function Navbar() {
               onClick={() => setMobileOpen(false)}
             >
               <Image
-                src="/images/branding/image.png"
-                alt="ChaapWale - Authentic Tandoori Treats"
-                width={640}
-                height={220}
+                src="/images/branding/chaapwale-logo.jpg"
+                alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
+                width={1200}
+                height={478}
                 quality={75}
                 sizes="150px"
-                className="h-auto w-[150px] object-contain"
+                className="h-auto w-[150px] rounded-md object-contain"
               />
             </Link>
 
@@ -384,7 +385,7 @@ export default function Navbar() {
           <div className="mt-5 grid gap-3">
             <a
               ref={firstOrderOptionRef}
-              href="https://wa.me/91XXXXXXXXXX?text=Hi%20ChaapWale%2C%20I%20want%20to%20place%20an%20order."
+              href="https://wa.me/919278309911?text=Hi%20ChaapWale%2C%20I%20want%20to%20place%20an%20order."
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_12px_24px_rgba(255,107,0,0.3)] transition duration-300 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
@@ -393,7 +394,7 @@ export default function Navbar() {
             </a>
 
             <a
-              href="tel:+91XXXXXXXXXX"
+              href="tel:+919278309911"
               className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition duration-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"
             >
               📞 Call Restaurant
@@ -466,7 +467,7 @@ export default function Navbar() {
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             <Link
               ref={firstOffersOptionRef}
-              href="https://wa.me/919999999999?text=Hi%20ChaapWale%2C%20Please%20notify%20me%20about%20upcoming%20offers."
+              href="https://wa.me/919278309911?text=Hi%20ChaapWale%2C%20Please%20notify%20me%20about%20upcoming%20offers."
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setOffersModalOpen(false)}
