@@ -17,16 +17,6 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    function validOrderCreateRequest() {
-      return request.resource.data.orderNumber is string
-        && request.resource.data.orderStatus in ["PENDING", "Pending"]
-        && request.resource.data.paymentMethod in ["COD", "ONLINE"]
-        && (
-          (request.resource.data.paymentMethod == "COD" && request.resource.data.paymentStatus == "PENDING") ||
-          (request.resource.data.paymentMethod == "ONLINE" && request.resource.data.paymentStatus == "PAID")
-        );
-    }
-
     function validCustomerOrderCancelUpdate() {
       return resource.data.orderStatus in ["PENDING", "Pending"]
         && request.resource.data.orderStatus in ["Cancelled", "CANCELLED"]
@@ -86,6 +76,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Live dishes shown on the website and managed from the admin Menu page.
+    match /menuItems/{itemId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     match /menuCategories/{categoryId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -96,11 +92,9 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Coupon usages are recorded by the server when it places an order.
     match /couponUsages/{usageId} {
-      allow create: if signedIn() && (
-        request.resource.data.customerUid == request.auth.uid ||
-        request.resource.data.customerId == request.auth.uid
-      );
+      allow create: if isAdmin();
       allow read: if isAdmin() || (signedIn() && (
         resource.data.customerUid == request.auth.uid ||
         resource.data.customerId == request.auth.uid
@@ -108,12 +102,23 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Orders are created only by the server (/api/orders), which re-prices the cart from
+    // menuItems and verifies Razorpay payments. Browsers can no longer write orders.
     match /orders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.customerUid == request.auth.uid
-        && validOrderCreateRequest();
-      allow read: if isAdmin() || (signedIn() && resource.data.customerUid == request.auth.uid);
-      allow update: if isAdmin() || (
+      allow create: if false;
+      // Customers read their own orders; a delivery partner reads only the orders assigned to
+      // them (real-time "new assignment" signal in the rider portal). All rider changes go
+      // through the server API, never direct writes.
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.customerUid == request.auth.uid)
+        || (signedIn() && resource.data.get("assignedDeliveryBoyUid", "") == request.auth.uid);
+      // Dispatch happens on the server (/api/admin/orders/{id}/dispatch). As a safety net, a
+      // browser write may never move an order to "Out for Delivery" without an assigned rider.
+      allow update: if (isAdmin() && (
+          request.resource.data.get("orderStatus", "") != "Out for Delivery"
+          || resource.data.get("orderStatus", "") == "Out for Delivery"
+          || request.resource.data.get("assignedDeliveryBoyUid", "") != ""
+        )) || (
         signedIn()
           && resource.data.customerUid == request.auth.uid
           && validCustomerOrderCancelUpdate()
@@ -132,19 +137,32 @@ service cloud.firestore {
       }
     }
 
+    // Delivery partners (Delivery Boy Portal). Managed by admins; a partner may read only their
+    // own profile. Partners never write orders directly: completing a delivery and recording
+    // cash go through the server (/api/delivery/*), which checks the assignment.
+    match /deliveryBoys/{uid} {
+      allow read: if isAdmin() || isSelf(uid);
+      allow write: if isAdmin();
+    }
+
+    // Live rider GPS: written and read only by the server (/api/delivery/location,
+    // /api/orders/{id}/tracking), never directly by any browser, not even admins.
+    match /riderLocations/{riderUid} {
+      allow read, write: if false;
+    }
+
+    match /deliveryConfirmations/{confirmationId} {
+      allow read, write: if isAdmin();
+    }
+
     match /admins/{uid} {
       allow read: if isAdmin() || isSelf(uid);
       allow write: if isAdmin();
     }
 
+    // New-order notifications are written by the server together with the order.
     match /adminNotifications/{notificationId} {
-      allow create: if isAdmin() || (
-        signedIn()
-          && request.resource.data.type == "new_order"
-          && request.resource.data.isRead == false
-          && request.resource.data.orderNumber is string
-          && request.resource.data.orderId is string
-      );
+      allow create: if isAdmin();
       allow read, update, delete: if isAdmin();
     }
 
@@ -167,13 +185,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Order numbers are assigned by the server.
     match /meta/ordersCounter {
       allow read: if isAdmin();
-      allow create, update: if signedIn()
-        && request.resource.data.keys().hasOnly(["current", "updatedAt"])
-        && request.resource.data.current is int
-        && (!resource.exists() || request.resource.data.current == resource.data.current + 1);
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /meta/{documentId} {

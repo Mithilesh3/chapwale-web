@@ -1,4 +1,6 @@
 import { Timestamp, type DocumentData, type QueryDocumentSnapshot } from "firebase/firestore";
+import { normalizeOrderStatus } from "../order-status";
+import { readStoredPaymentMethod, readStoredPaymentStatus } from "../payment";
 
 export type DashboardOrderStatus =
   | "Pending"
@@ -28,23 +30,41 @@ export type DashboardOrder = {
 export type DashboardStats = {
   todaysOrders: number;
   pendingOrders: number;
+  acceptedOrders: number;
   preparingOrders: number;
+  readyOrders: number;
+  outForDeliveryOrders: number;
   deliveredOrders: number;
   cancelledOrders: number;
   todaysRevenue: number;
   onlinePayments: number;
   cashOnDelivery: number;
+  /** Active or delivered COD orders whose cash has not been recorded as collected. */
+  codCashDue: number;
+  /** Orders still in progress (placed, accepted, preparing, ready, out for delivery). */
+  activeOrders: number;
+  /** Orders delivered / picked up that were placed today. */
+  completedToday: number;
+  /** Value of today's orders, excluding cancelled ones. */
+  todaysSales: number;
 };
 
 export const initialDashboardStats: DashboardStats = {
   todaysOrders: 0,
   pendingOrders: 0,
+  acceptedOrders: 0,
   preparingOrders: 0,
+  readyOrders: 0,
+  outForDeliveryOrders: 0,
   deliveredOrders: 0,
   cancelledOrders: 0,
   todaysRevenue: 0,
   onlinePayments: 0,
   cashOnDelivery: 0,
+  codCashDue: 0,
+  activeOrders: 0,
+  completedToday: 0,
+  todaysSales: 0,
 };
 
 function parseNumber(value: unknown): number {
@@ -65,81 +85,17 @@ function parseDate(value: unknown): Date | null {
 }
 
 function parseOrderStatus(value: unknown): DashboardOrderStatus {
-  if (typeof value !== "string") {
-    return "Unknown";
-  }
-
-  const normalized = value.trim().toLowerCase();
-
-  if (normalized === "pending") {
-    return "Pending";
-  }
-
-  if (normalized === "preparing") {
-    return "Preparing";
-  }
-
-  if (normalized === "delivered") {
-    return "Delivered";
-  }
-
-  if (normalized === "cancelled" || normalized === "canceled") {
-    return "Cancelled";
-  }
-
-  if (normalized === "accepted") {
-    return "Accepted";
-  }
-
-  if (normalized === "ready") {
-    return "Ready";
-  }
-
-  if (normalized === "out for delivery") {
-    return "Out for Delivery";
-  }
-
-  return "Unknown";
+  return normalizeOrderStatus(value);
 }
 
 function parsePaymentStatus(value: unknown): DashboardPaymentStatus {
-  if (typeof value !== "string") {
-    return "Unknown";
-  }
-
-  const normalized = value.trim().toUpperCase();
-
-  if (normalized === "PENDING") {
-    return "PENDING";
-  }
-
-  if (normalized === "PAID") {
-    return "PAID";
-  }
-
-  if (normalized === "FAILED") {
-    return "FAILED";
-  }
-
-  return "Unknown";
+  const status = readStoredPaymentStatus(value);
+  return status === "UNKNOWN" ? "Unknown" : status;
 }
 
 function parsePaymentMethod(value: unknown): DashboardPaymentMethod {
-  if (typeof value !== "string") {
-    return "Unknown";
-  }
-
-  const normalized = value.trim().toUpperCase();
-
-  if (normalized === "ONLINE" || normalized === "UPI" || normalized === "RAZORPAY") {
-    return "ONLINE";
-  }
-
-  if (normalized === "COD" || normalized === "CASH") {
-    return "COD";
-  }
-
-  return "Unknown";
+  const method = readStoredPaymentMethod(value);
+  return method === "ONLINE" || method === "COD" ? method : "Unknown";
 }
 
 function isSameDay(value: Date, reference: Date): boolean {
@@ -179,8 +135,20 @@ export function deriveDashboardStats(orders: DashboardOrder[]): DashboardStats {
       stats.pendingOrders += 1;
     }
 
+    if (order.orderStatus === "Accepted") {
+      stats.acceptedOrders += 1;
+    }
+
     if (order.orderStatus === "Preparing") {
       stats.preparingOrders += 1;
+    }
+
+    if (order.orderStatus === "Ready") {
+      stats.readyOrders += 1;
+    }
+
+    if (order.orderStatus === "Out for Delivery") {
+      stats.outForDeliveryOrders += 1;
     }
 
     if (order.orderStatus === "Delivered") {
@@ -197,10 +165,24 @@ export function deriveDashboardStats(orders: DashboardOrder[]): DashboardStats {
 
     if (order.paymentMethod === "COD") {
       stats.cashOnDelivery += 1;
+
+      if (order.paymentStatus !== "PAID" && order.orderStatus !== "Cancelled") {
+        stats.codCashDue += 1;
+      }
+    }
+
+    if (["Pending", "Accepted", "Preparing", "Ready", "Out for Delivery"].includes(order.orderStatus)) {
+      stats.activeOrders += 1;
     }
 
     if (order.createdAt && isSameDay(order.createdAt, now)) {
       stats.todaysOrders += 1;
+      if (order.orderStatus === "Delivered") {
+        stats.completedToday += 1;
+      }
+      if (order.orderStatus !== "Cancelled") {
+        stats.todaysSales += order.amount;
+      }
       if (order.paymentStatus === "PAID") {
         stats.todaysRevenue += order.amount;
       }

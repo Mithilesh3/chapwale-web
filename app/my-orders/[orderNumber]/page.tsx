@@ -8,14 +8,9 @@ import Footer from "../../../components/layout/footer";
 import { NAVBAR_TOTAL_OFFSET_PX } from "../../../components/layout/navbar-constants";
 import { useCustomerAuth } from "../../../hooks/use-customer-auth";
 import { useMyOrders } from "../../../hooks/use-my-orders";
-import {
-  formatCurrency,
-  formatOrderDate,
-  isPendingOrder,
-} from "../../../lib/my-orders";
+import { isPendingOrder } from "../../../lib/my-orders";
 import OrdersSkeleton from "../../../components/my-orders/orders-skeleton";
-import OrderStatusBadge from "../../../components/my-orders/order-status-badge";
-import OrderTimeline from "../../../components/my-orders/order-timeline";
+import OrderStatusTracker from "../../../components/cart/order-status-tracker";
 
 export default function MyOrderDetailsPage() {
   const params = useParams<{ orderNumber: string }>();
@@ -92,53 +87,7 @@ export default function MyOrderDetailsPage() {
               </div>
             ) : (
               <div className="mt-6 space-y-4">
-                <div className="rounded-2xl border border-white/10 bg-[#121212] p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.14em] text-white/50">Order Number</p>
-                      <p className="mt-1 text-lg font-semibold text-white">{order.orderNumber}</p>
-                      <p className="mt-1 text-xs text-white/60">{formatOrderDate(order.createdAt)}</p>
-                    </div>
-                    <OrderStatusBadge status={order.orderStatus} />
-                  </div>
-                </div>
-
-                <OrderTimeline currentStatus={order.orderStatus} />
-
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  <section className="rounded-2xl border border-white/10 bg-[#121212] p-4">
-                    <h2 className="text-base font-semibold text-white">Customer Details</h2>
-                    <p className="mt-3 text-sm text-white/80">Name: {order.customerName}</p>
-                    <p className="mt-1 text-sm text-white/80">Phone: {order.phone || "-"}</p>
-                    <p className="mt-1 text-sm text-white/80">Delivery Address: {order.deliveryAddress || "-"}</p>
-                  </section>
-
-                  <section className="rounded-2xl border border-white/10 bg-[#121212] p-4">
-                    <h2 className="text-base font-semibold text-white">Payment</h2>
-                    <p className="mt-3 text-sm text-white/80">Method: {order.paymentMethod.toUpperCase() || "-"}</p>
-                    <p className="mt-1 text-sm text-white/80">Status: {order.paymentStatus}</p>
-                    <p className="mt-1 text-sm text-white/80">Subtotal: {formatCurrency(order.subtotal)}</p>
-                    <p className="mt-1 text-sm text-white/80">GST: {formatCurrency(order.gst)}</p>
-                    <p className="mt-1 text-sm text-white/80">Delivery Charges: {formatCurrency(order.deliveryCharge)}</p>
-                    <p className="mt-2 text-base font-semibold text-white">Grand Total: {formatCurrency(order.grandTotal)}</p>
-                  </section>
-                </div>
-
-                <section className="rounded-2xl border border-white/10 bg-[#121212] p-4">
-                  <h2 className="text-base font-semibold text-white">Items</h2>
-                  {order.items.length === 0 ? (
-                    <p className="mt-3 text-sm text-white/70">No items available for this order.</p>
-                  ) : (
-                    <ul className="mt-3 space-y-2">
-                      {order.items.map((item) => (
-                        <li key={`${order.id}-${item.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80">
-                          <span className="truncate">{item.name}</span>
-                          <span className="shrink-0">x{item.quantity} • {formatCurrency(item.price * item.quantity)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
+                <OrderStatusTracker orderNumber={order.orderNumber} />
 
                 <div className="flex flex-wrap gap-2">
                   {isPendingOrder(order.orderStatus) ? (

@@ -172,7 +172,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       uid: string;
       fullName: string;
       phone: string;
-      email: string;
+      email?: string;
       authMethod: "phone" | "email";
     }) => {
       await createOrUpdateCustomerProfile(payload);

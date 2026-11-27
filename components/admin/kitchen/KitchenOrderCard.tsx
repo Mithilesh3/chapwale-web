@@ -50,7 +50,7 @@ export default function KitchenOrderCard({
           <span className="text-white/55">Customer:</span> {order.customerName}
         </p>
         <p>
-          <span className="text-white/55">Order Type:</span> {order.orderType}
+          <span className="text-white/55">Order Type:</span> {order.fulfilment === "pickup" ? "Pickup" : "Delivery"}
         </p>
         <p>
           <span className="text-white/55">Items:</span> {order.items.length}

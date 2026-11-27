@@ -37,8 +37,8 @@ export default function AdminHeader({
         </div>
 
         <div className="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/75 sm:text-sm">
-          <span className="truncate">{adminName}</span>
-          <span className="text-white/40">|</span>
+          <span className="max-w-[40vw] truncate sm:max-w-none">{adminName}</span>
+          <span className="hidden text-white/40 sm:inline">|</span>
           <span className="hidden sm:inline">{currentDate}</span>
         </div>
       </div>

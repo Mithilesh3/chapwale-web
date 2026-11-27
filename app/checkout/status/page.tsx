@@ -45,9 +45,9 @@ function PageSkeleton() {
       <Navbar />
       <section
         className="relative min-h-[75vh] bg-[#090909] px-4 pb-16 sm:px-6 lg:px-8"
-        style={{ paddingTop: `${NAVBAR_TOTAL_OFFSET_PX}px` }}
+        style={{ paddingTop: `${NAVBAR_TOTAL_OFFSET_PX + 24}px` }}
       >
-        <div className="mx-auto w-full max-w-4xl py-10">
+        <div className="mx-auto w-full max-w-2xl pb-10">
           <article className="rounded-3xl border border-white/10 bg-white/5 p-5 shadow-[0_18px_40px_rgba(0,0,0,0.35)] backdrop-blur-md sm:p-8">
             <div className="h-7 w-52 animate-pulse rounded-lg bg-white/10" />
             <div className="mt-6 h-11 animate-pulse rounded-xl bg-white/10" />
@@ -91,15 +91,15 @@ function OrderStatusPageContent() {
       <Navbar />
       <section
         className="relative min-h-[75vh] bg-[#090909] px-4 pb-16 sm:px-6 lg:px-8"
-        style={{ paddingTop: `${NAVBAR_TOTAL_OFFSET_PX}px` }}
+        style={{ paddingTop: `${NAVBAR_TOTAL_OFFSET_PX + 24}px` }}
       >
-        <div className="mx-auto w-full max-w-4xl py-10">
+        <div className="mx-auto w-full max-w-2xl pb-10">
           <article className="rounded-3xl border border-white/10 bg-white/5 p-5 shadow-[0_18px_40px_rgba(0,0,0,0.35)] backdrop-blur-md sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs uppercase tracking-[0.18em] text-white/55">ChaapWale</p>
                 <h1 className="mt-2 text-3xl font-bold text-white">Track Your Order</h1>
-                <p className="mt-2 text-sm text-white/75">Get real-time status updates from kitchen to doorstep.</p>
+                <p className="mt-2 text-sm text-white/75">Live status from our kitchen to your door.</p>
               </div>
               <Link href="/menu" className="text-sm font-semibold text-[#FFB07A] transition hover:text-[#FF6B00]">
                 Back to Menu

@@ -6,8 +6,16 @@ import {
   updateDoc,
   type Firestore,
 } from "firebase/firestore";
-import { canTransitionOrderStatus, normalizeOrderStatus, type OrderStatus } from "../order-status";
-import { type LiveOrder, type LivePaymentMethod, type LivePaymentStatus } from "./orders";
+import {
+  canTransitionOrderStatus,
+  getNextOrderStatus,
+  isActiveOrderStatus,
+  normalizeOrderStatus,
+  type CancellationType,
+  type FulfilmentType,
+  type OrderStatus,
+} from "../order-status";
+import { mapLiveOrderData, type LiveOrder, type LivePaymentStatus } from "./orders";
 import { createNotification } from "../notifications";
 import { readStoredPaymentMethod } from "../payment";
 
@@ -18,14 +26,8 @@ export type StatusHistoryEntry = {
 };
 
 export type AdminOrderDetails = LiveOrder & {
-  customerUid: string;
   statusHistory: StatusHistoryEntry[];
 };
-
-function parseNumber(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
 
 function parseDate(value: unknown): Date | null {
   if (value && typeof value === "object" && "toDate" in value && typeof (value as { toDate?: unknown }).toDate === "function") {
@@ -39,87 +41,7 @@ function parseDate(value: unknown): Date | null {
   return null;
 }
 
-function parsePaymentMethod(value: unknown): LivePaymentMethod {
-  return readStoredPaymentMethod(value);
-}
-
-function parsePaymentStatus(value: unknown): LivePaymentStatus {
-  if (typeof value !== "string") {
-    return "UNKNOWN";
-  }
-
-  const normalized = value.trim().toUpperCase();
-
-  if (normalized === "PENDING") {
-    return "PENDING";
-  }
-
-  if (normalized === "PAID") {
-    return "PAID";
-  }
-
-  if (normalized === "FAILED") {
-    return "FAILED";
-  }
-
-  return "UNKNOWN";
-}
-
-function parseOrderType(value: unknown): "Delivery" | "Pickup" | "Unknown" {
-  if (typeof value !== "string") {
-    return "Unknown";
-  }
-
-  const normalized = value.trim().toLowerCase();
-
-  if (normalized === "delivery") {
-    return "Delivery";
-  }
-
-  if (normalized === "pickup") {
-    return "Pickup";
-  }
-
-  return "Unknown";
-}
-
-function parseItems(value: unknown): LiveOrder["items"] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value
-    .map((item) => {
-      if (typeof item !== "object" || item === null) {
-        return null;
-      }
-
-      const candidate = item as Record<string, unknown>;
-      const id = typeof candidate.id === "string" ? candidate.id : "";
-
-      if (!id) {
-        return null;
-      }
-
-      const image =
-        typeof candidate.image === "string"
-          ? candidate.image
-          : typeof candidate.imageUrl === "string"
-            ? candidate.imageUrl
-            : null;
-
-      return {
-        id,
-        name: typeof candidate.name === "string" ? candidate.name : "Item",
-        ...(image ? { image } : {}),
-        quantity: Math.max(0, parseNumber(candidate.quantity)),
-        price: parseNumber(candidate.price),
-      } satisfies LiveOrder["items"][number];
-    })
-    .filter((item): item is LiveOrder["items"][number] => item !== null);
-}
-
-function parseHistory(value: unknown): StatusHistoryEntry[] {
+export function parseStatusHistory(value: unknown): StatusHistoryEntry[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -150,161 +72,83 @@ function parseHistory(value: unknown): StatusHistoryEntry[] {
 
 export function mapAdminOrderDetails(orderId: string, data: Record<string, unknown>): AdminOrderDetails {
   return {
-    id: orderId,
-    orderNumber: typeof data.orderNumber === "string" ? data.orderNumber : orderId,
-    customerName: typeof data.customerName === "string" ? data.customerName : "Guest",
-    customerUid: typeof data.customerUid === "string" ? data.customerUid : "",
-    phone:
-      typeof data.customerPhone === "string"
-        ? data.customerPhone
-        : typeof data.phone === "string"
-          ? data.phone
-          : "",
-    orderType: parseOrderType(data.orderType),
-    orderStatus: normalizeOrderStatus(data.orderStatus),
-    paymentMethod: parsePaymentMethod(data.paymentMethod),
-    paymentStatus: parsePaymentStatus(data.paymentStatus),
-    subtotal: parseNumber(data.subtotal),
-    gst: parseNumber(data.tax ?? data.gst),
-    deliveryCharge: parseNumber(data.deliveryCharge),
-    discount: parseNumber(data.discount ?? data.discountAmount),
-    grandTotal: parseNumber(data.total ?? data.grandTotal),
-    deliveryAddress: typeof data.deliveryAddress === "string" ? data.deliveryAddress : "",
-    landmark: typeof data.landmark === "string" ? data.landmark : "",
-    deliveryInstructions: typeof data.deliveryInstructions === "string" ? data.deliveryInstructions : "",
-    items: parseItems(data.items),
-    transactionId:
-      typeof data.razorpayPaymentId === "string"
-        ? data.razorpayPaymentId
-        : typeof data.paymentId === "string"
-          ? data.paymentId
-          : null,
-    createdAt: parseDate(data.createdAt),
-    updatedAt: parseDate(data.updatedAt),
-    statusHistory: parseHistory(data.statusHistory),
+    ...mapLiveOrderData(orderId, data),
+    statusHistory: parseStatusHistory(data.statusHistory),
   };
 }
 
-export function getNextActions(status: OrderStatus): OrderStatus[] {
-  if (status === "Pending") {
-    return ["Accepted", "Cancelled"];
-  }
-
+/**
+ * Forward actions an admin can take, main action first (cancel/reject is offered separately
+ * with confirmation). From "Accepted" the main action is "Ready"; "Start Preparing" stays
+ * available as an optional kitchen update.
+ */
+export function getNextActions(status: OrderStatus, type: FulfilmentType = "delivery"): OrderStatus[] {
   if (status === "Accepted") {
-    return ["Preparing"];
+    return ["Ready", "Preparing"];
   }
 
-  if (status === "Preparing") {
-    return ["Ready"];
-  }
-
-  if (status === "Ready") {
-    return ["Out for Delivery"];
-  }
-
-  if (status === "Out for Delivery") {
-    return ["Delivered"];
-  }
-
-  return [];
+  const next = getNextOrderStatus(status, type);
+  return next ? [next] : [];
 }
 
-export function statusActionLabel(status: OrderStatus): string {
-  if (status === "Accepted") {
-    return "Accept";
-  }
+// ---- Customer notification copy --------------------------------------------------------
 
-  if (status === "Out for Delivery") {
-    return "Out For Delivery";
+function statusTitle(status: OrderStatus, type: FulfilmentType, cancellationType: CancellationType | null): string {
+  switch (status) {
+    case "Accepted":
+      return "Order Accepted";
+    case "Preparing":
+      return "Food is being prepared";
+    case "Ready":
+      return type === "pickup" ? "Ready for pickup" : "Your order is packed";
+    case "Out for Delivery":
+      return "Rider is on the way";
+    case "Delivered":
+      return type === "pickup" ? "Order picked up" : "Order Delivered";
+    case "Cancelled":
+      return cancellationType === "rejected" ? "Order not accepted" : "Order Cancelled";
+    default:
+      return "Order Update";
   }
-
-  return status;
 }
 
-export function statusActionClass(status: OrderStatus): string {
-  if (status === "Accepted") {
-    return "border-emerald-400/50 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30";
+function statusMessage(
+  status: OrderStatus,
+  orderNumber: string,
+  type: FulfilmentType,
+  cancellationType: CancellationType | null
+): string {
+  switch (status) {
+    case "Accepted":
+      return `Your order ${orderNumber} has been accepted by the restaurant.`;
+    case "Preparing":
+      return `Food for order ${orderNumber} is being prepared.`;
+    case "Ready":
+      return type === "pickup"
+        ? `Your order ${orderNumber} is ready. Please collect it from the restaurant.`
+        : `Your order ${orderNumber} is packed and waiting for the rider.`;
+    case "Out for Delivery":
+      return `Rider is on the way with order ${orderNumber}.`;
+    case "Delivered":
+      return type === "pickup"
+        ? `Your order ${orderNumber} has been picked up. Enjoy your meal!`
+        : `Your order ${orderNumber} has been delivered. Enjoy your meal!`;
+    case "Cancelled":
+      return cancellationType === "rejected"
+        ? `Sorry, the restaurant could not accept order ${orderNumber}.`
+        : `Your order ${orderNumber} has been cancelled.`;
+    default:
+      return `Your order ${orderNumber} status was updated.`;
   }
-
-  if (status === "Preparing") {
-    return "border-orange-400/50 bg-orange-500/20 text-orange-100 hover:bg-orange-500/30";
-  }
-
-  if (status === "Ready") {
-    return "border-blue-400/50 bg-blue-500/20 text-blue-100 hover:bg-blue-500/30";
-  }
-
-  if (status === "Out for Delivery") {
-    return "border-purple-400/50 bg-purple-500/20 text-purple-100 hover:bg-purple-500/30";
-  }
-
-  if (status === "Delivered") {
-    return "border-emerald-400/50 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30";
-  }
-
-  if (status === "Cancelled") {
-    return "border-red-400/50 bg-red-500/20 text-red-100 hover:bg-red-500/30";
-  }
-
-  return "border-white/20 bg-white/5 text-white hover:border-[#FF6B00]";
 }
 
-function statusTitle(status: OrderStatus): string {
-  if (status === "Accepted") {
-    return "Order Accepted";
-  }
+// ---- Writes ----------------------------------------------------------------------------
 
-  if (status === "Preparing") {
-    return "Food is being prepared";
-  }
-
-  if (status === "Ready") {
-    return "Your order is ready";
-  }
-
-  if (status === "Out for Delivery") {
-    return "Rider is on the way";
-  }
-
-  if (status === "Delivered") {
-    return "Order Delivered";
-  }
-
-  if (status === "Cancelled") {
-    return "Order Cancelled";
-  }
-
-  return "Order Update";
-}
-
-function statusMessage(status: OrderStatus, orderNumber: string): string {
-  if (status === "Accepted") {
-    return `Your order ${orderNumber} has been accepted by the restaurant.`;
-  }
-
-  if (status === "Preparing") {
-    return `Food for order ${orderNumber} is being prepared.`;
-  }
-
-  if (status === "Ready") {
-    return `Your order ${orderNumber} is ready.`;
-  }
-
-  if (status === "Out for Delivery") {
-    return `Rider is on the way with order ${orderNumber}.`;
-  }
-
-  if (status === "Delivered") {
-    return `Your order ${orderNumber} has been delivered.`;
-  }
-
-  if (status === "Cancelled") {
-    return `Your order ${orderNumber} has been cancelled.`;
-  }
-
-  return `Your order ${orderNumber} status was updated.`;
-}
-
+/**
+ * The only place admin screens (order list, order details, kitchen) change `orderStatus`.
+ * It validates the transition for the order type, records `updatedAt` and `statusHistory`,
+ * and notifies the customer. It never changes payment status.
+ */
 export async function updateOrderLifecycleStatus(params: {
   firestore: Firestore;
   orderId: string;
@@ -313,8 +157,10 @@ export async function updateOrderLifecycleStatus(params: {
   adminUid: string;
   currentStatus: OrderStatus;
   nextStatus: OrderStatus;
-  paymentMethod: string;
-  paymentStatus: LivePaymentStatus;
+  orderType?: FulfilmentType;
+  paymentMethod?: string;
+  paymentStatus?: LivePaymentStatus;
+  cancellationReason?: string;
 }): Promise<void> {
   const {
     firestore,
@@ -324,21 +170,36 @@ export async function updateOrderLifecycleStatus(params: {
     adminUid,
     currentStatus,
     nextStatus,
+    orderType = "delivery",
     paymentMethod,
     paymentStatus,
+    cancellationReason,
   } = params;
 
-  if (!canTransitionOrderStatus(currentStatus, nextStatus)) {
-    throw new Error(`Invalid transition from ${currentStatus} to ${nextStatus}.`);
+  if (!canTransitionOrderStatus(currentStatus, nextStatus, orderType)) {
+    throw new Error(`An order that is "${currentStatus}" cannot be changed to "${nextStatus}".`);
   }
 
-  const orderRef = doc(firestore, "orders", orderId);
-
-  const normalizedPaymentMethod = readStoredPaymentMethod(paymentMethod).toUpperCase();
-
-  if (nextStatus === "Delivered" && normalizedPaymentMethod === "ONLINE" && paymentStatus !== "PAID") {
-    throw new Error("Online orders must be paid before marking as Delivered.");
+  if (currentStatus === nextStatus) {
+    return;
   }
+
+  // Dispatching needs an assigned rider and is checked on the server (requestDispatch).
+  if (nextStatus === "Out for Delivery") {
+    throw new Error("Use \"Send Out for Delivery\" so the delivery partner assignment can be checked.");
+  }
+
+  if (
+    nextStatus === "Delivered" &&
+    paymentMethod !== undefined &&
+    readStoredPaymentMethod(paymentMethod) === "ONLINE" &&
+    paymentStatus !== "PAID"
+  ) {
+    throw new Error("This online order has no verified payment, so it cannot be marked as delivered.");
+  }
+
+  const cancellationType: CancellationType | null =
+    nextStatus === "Cancelled" ? (currentStatus === "Pending" ? "rejected" : "cancelled") : null;
 
   const orderUpdate: Record<string, unknown> = {
     orderStatus: nextStatus,
@@ -350,30 +211,134 @@ export async function updateOrderLifecycleStatus(params: {
     }),
   };
 
-  if (nextStatus === "Delivered" && normalizedPaymentMethod === "COD" && paymentStatus === "PENDING") {
-    orderUpdate.paymentStatus = "PAID";
-    orderUpdate.paidAt = serverTimestamp();
+  // Keep the delivery fields (used by the Delivery Boy Portal) in step with the order status.
+  // ("Out for Delivery" is written only by the server dispatch action.)
+  if (nextStatus === "Delivered" && orderType === "delivery") {
+    orderUpdate.deliveryStatus = "DELIVERED";
+    orderUpdate.deliveryDeliveredAt = serverTimestamp();
+    orderUpdate.deliveryUpdatedAt = serverTimestamp();
+    orderUpdate.deliveryUpdatedBy = adminUid;
   }
 
-  await updateDoc(orderRef, orderUpdate);
+  // Live rider location sharing ends when the order is finished.
+  if (nextStatus === "Delivered" || nextStatus === "Cancelled") {
+    orderUpdate.trackingActive = false;
+    orderUpdate.trackingEndedAt = serverTimestamp();
+  }
 
-  if (
-    customerUid &&
-    (nextStatus === "Accepted" ||
-      nextStatus === "Preparing" ||
-      nextStatus === "Ready" ||
-      nextStatus === "Out for Delivery" ||
-      nextStatus === "Delivered" ||
-      nextStatus === "Cancelled")
-  ) {
+  if (cancellationType) {
+    orderUpdate.cancellationType = cancellationType;
+    orderUpdate.cancelledBy = "restaurant";
+    orderUpdate.cancelledAt = serverTimestamp();
+    const reason = cancellationReason?.trim();
+    if (reason) {
+      orderUpdate.cancellationReason = reason.slice(0, 300);
+    }
+  }
+
+  await updateDoc(doc(firestore, "orders", orderId), orderUpdate);
+
+  // Customers follow three stages (Accepted -> Out for Delivery -> Delivered), so internal kitchen
+  // steps are not notified. Pickup "Ready" is kept: the customer must come and collect it.
+  const kitchenOnlyStep = nextStatus === "Preparing" || (nextStatus === "Ready" && orderType === "delivery");
+
+  if (customerUid && isActiveOrderStatus(currentStatus) && !kitchenOnlyStep) {
     await createNotification(firestore, {
       customerUid,
       orderNumber,
       orderId,
       type: "order_status",
-      title: statusTitle(nextStatus),
-      message: statusMessage(nextStatus, orderNumber),
+      title: statusTitle(nextStatus, orderType, cancellationType),
+      message: statusMessage(nextStatus, orderNumber, orderType, cancellationType),
       status: nextStatus,
     });
   }
+}
+
+/**
+ * Records cash received for a COD order. Payment status changes only through this explicit
+ * action, never as a side effect of an order status change. Online payments are never
+ * changed from the admin panel.
+ */
+export async function markCashCollected(params: {
+  firestore: Firestore;
+  orderId: string;
+  adminUid: string;
+  paymentMethod: string;
+  paymentStatus: LivePaymentStatus;
+  orderStatus: OrderStatus;
+}): Promise<void> {
+  const { firestore, orderId, adminUid, paymentMethod, paymentStatus, orderStatus } = params;
+
+  if (readStoredPaymentMethod(paymentMethod) !== "COD") {
+    throw new Error("Only cash-on-delivery orders can be marked as cash collected.");
+  }
+
+  if (paymentStatus === "PAID") {
+    return;
+  }
+
+  if (orderStatus === "Cancelled") {
+    throw new Error("This order is cancelled, so no cash should be collected.");
+  }
+
+  await updateDoc(doc(firestore, "orders", orderId), {
+    paymentStatus: "PAID",
+    paidAt: serverTimestamp(),
+    paymentCollectedAt: serverTimestamp(),
+    paymentCollectedBy: adminUid,
+    paymentCollectedByName: "Admin",
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export type DeliveryBoyOption = { uid: string; name: string; phone: string; email: string };
+
+/**
+ * Assigns (or with `null`, unassigns) a delivery boy using the existing order fields. Only
+ * delivery orders that are not finished can be assigned.
+ */
+export async function assignDeliveryBoy(params: {
+  firestore: Firestore;
+  orderId: string;
+  adminUid: string;
+  orderStatus: OrderStatus;
+  orderType: FulfilmentType;
+  deliveryBoy: DeliveryBoyOption | null;
+}): Promise<void> {
+  const { firestore, orderId, adminUid, orderStatus, orderType, deliveryBoy } = params;
+
+  if (orderType !== "delivery") {
+    throw new Error("Pickup orders do not need a delivery partner.");
+  }
+
+  if (!isActiveOrderStatus(orderStatus)) {
+    throw new Error("This order is already finished.");
+  }
+
+  if (orderStatus === "Pending") {
+    throw new Error("Accept the order first, then assign a delivery partner.");
+  }
+
+  if (!deliveryBoy && orderStatus === "Out for Delivery") {
+    throw new Error("This order is already on the way. Reassign it to another delivery partner instead of removing the rider.");
+  }
+
+  await updateDoc(doc(firestore, "orders", orderId), {
+    assignedDeliveryBoyUid: deliveryBoy?.uid ?? "",
+    assignedDeliveryBoyName: deliveryBoy?.name ?? "",
+    assignedDeliveryBoyPhone: deliveryBoy?.phone ?? "",
+    assignedDeliveryBoyEmail: deliveryBoy?.email ?? "",
+    // A new rider must accept again. Reassigning a dispatched order keeps it "out for delivery".
+    deliveryStatus: deliveryBoy ? (orderStatus === "Out for Delivery" ? "OUT_FOR_DELIVERY" : "ASSIGNED") : "",
+    deliveryAssignedAt: deliveryBoy ? serverTimestamp() : null,
+    deliveryAcceptedAt: null,
+    deliveryRejectedAt: null,
+    deliveryRejectedBy: "",
+    deliveryRejectedByName: "",
+    deliveryRejectionReason: "",
+    deliveryUpdatedAt: serverTimestamp(),
+    deliveryUpdatedBy: adminUid,
+    updatedAt: serverTimestamp(),
+  });
 }

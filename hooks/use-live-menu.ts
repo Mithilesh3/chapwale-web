@@ -3,7 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot, type DocumentData, type QuerySnapshot } from "firebase/firestore";
 import { db } from "../lib/firebase";
-import { mapMenuCategory, mapMenuItem, slugify, type MenuCategory, type MenuItem, type SpiceLevel } from "../lib/menu";
+import { mapMenuCategory, slugify, type MenuCategory, type MenuItem, type SpiceLevel } from "../lib/menu";
+import {
+  isMenuItemRemoved,
+  readMenuItemAvailability,
+  resolveMenuItemPricing,
+  type PortionOption,
+} from "../lib/menu-pricing";
+import { isCategoryHiddenOnWebsite, isDishHiddenOnWebsite } from "../lib/menu-visibility";
 
 type CustomerMenuItem = {
   id: string;
@@ -16,6 +23,8 @@ type CustomerMenuItem = {
   isVeg: boolean;
   isFeatured: boolean;
   isAvailable: boolean;
+  /** Orderable portions from Firestore (single price, or two portions such as Half/Full). */
+  portions: PortionOption[];
   spiceLevel: MenuItem["spiceLevel"];
   displayOrder: number;
 };
@@ -48,20 +57,33 @@ type FirestoreRestListResponse = {
   nextPageToken?: string;
 };
 
-function toCustomerMenuItem(item: MenuItem): CustomerMenuItem {
+/**
+ * Maps a raw menuItems document to what the customer menu shows. Prices and availability come
+ * from lib/menu-pricing, the same rules the admin panel and the server-side order check use.
+ */
+function toCustomerItemFromData(id: string, data: Record<string, unknown>): CustomerMenuItem | null {
+  if (isMenuItemRemoved(data)) {
+    return null;
+  }
+
+  const pricing = resolveMenuItemPricing(data);
+
   return {
-    id: item.id,
-    name: item.name,
-    description: item.description,
-    categoryId: item.categoryId,
-    category: item.category,
-    price: item.discountPrice > 0 ? item.discountPrice : item.price,
-    image: item.image,
-    isVeg: item.isVeg,
-    isFeatured: item.isFeatured,
-    isAvailable: item.isAvailable,
-    spiceLevel: item.spiceLevel,
-    displayOrder: item.displayOrder,
+    id,
+    name: typeof data.name === "string" ? data.name : "",
+    description: typeof data.description === "string" ? data.description : "",
+    categoryId: typeof data.categoryId === "string" ? data.categoryId : "",
+    category: typeof data.category === "string" ? data.category : "Uncategorized",
+    price: pricing.fromPrice,
+    image: typeof data.image === "string" ? data.image : "",
+    isVeg: typeof data.isVeg === "boolean" ? data.isVeg : typeof data.veg === "boolean" ? data.veg : true,
+    isFeatured:
+      data.isFeatured === true || data.featured === true || data.isBestSeller === true || data.bestSeller === true,
+    // A dish with no valid price can never be ordered.
+    isAvailable: readMenuItemAvailability(data) && pricing.options.length > 0,
+    portions: pricing.options,
+    spiceLevel: parseSpiceLevel(data.spiceLevel),
+    displayOrder: parseNumber(data.sortOrder, parseNumber(data.displayOrder, 0)),
   };
 }
 
@@ -136,71 +158,7 @@ function getDocId(fullName: string): string {
 }
 
 function toRestMenuItem(document: FirestoreRestDocument): CustomerMenuItem | null {
-  const data = decodeFirestoreFields(document.fields);
-
-  const isFeatured =
-    parseBoolean(data.isFeatured, false) ||
-    parseBoolean(data.featured, false) ||
-    parseBoolean(data.isBestSeller, false);
-
-  const isVeg =
-    parseBoolean(data.isVeg, true) ||
-    parseBoolean(data.veg, true);
-
-  const isAvailable =
-    parseBoolean(data.isAvailable, true) ||
-    parseBoolean(data.available, true) ||
-    parseBoolean(data.availability, true);
-
-  const isHidden =
-    parseBoolean(data.isHidden, false) ||
-    parseBoolean(data.hidden, false);
-
-  const isActive = typeof data.active === "boolean" ? data.active : true;
-
-  const isDeleted =
-    Boolean(data.isDeleted) ||
-    Boolean(data.deleted) ||
-    Boolean(data.deletedAt) ||
-    isHidden ||
-    isActive === false;
-
-  if (isDeleted) {
-    return null;
-  }
-
-  const variants = Array.isArray(data.variants) ? data.variants : [];
-  const parsedVariantPrices = variants
-    .map((entry) => {
-      if (typeof entry !== "object" || entry === null) {
-        return 0;
-      }
-
-      const candidate = entry as Record<string, unknown>;
-      return parseNumber(candidate.price, 0);
-    })
-    .filter((value) => value > 0)
-    .sort((a, b) => a - b);
-
-  const singlePrice = parseNumber(data.singlePrice, parseNumber(data.price, 0));
-  const halfPrice = parseNumber(data.halfPrice, 0);
-  const offerPrice = parseNumber(data.offerPrice, parseNumber(data.discountPrice, 0));
-  const basePrice = parsedVariantPrices[0] || halfPrice || singlePrice;
-
-  return {
-    id: getDocId(document.name),
-    name: typeof data.name === "string" ? data.name : "",
-    description: typeof data.description === "string" ? data.description : "",
-    categoryId: typeof data.categoryId === "string" ? data.categoryId : "",
-    category: typeof data.category === "string" ? data.category : "Uncategorized",
-    price: offerPrice > 0 ? offerPrice : basePrice,
-    image: typeof data.image === "string" ? data.image : "",
-    isVeg,
-    isFeatured,
-    isAvailable,
-    spiceLevel: parseSpiceLevel(data.spiceLevel),
-    displayOrder: parseNumber(data.displayOrder, parseNumber(data.sortOrder, 0)),
-  };
+  return toCustomerItemFromData(getDocId(document.name), decodeFirestoreFields(document.fields));
 }
 
 function toRestMenuCategory(document: FirestoreRestDocument): MenuCategory | null {
@@ -254,41 +212,14 @@ function normalizeCategoryKey(value: string): string {
     .replace(/^-|-$/g, "");
 }
 
-// Categories removed from the customer-facing menu, matched by category id, slug or name.
-// Their Firestore records (and their dishes) are left untouched; delete a key here to show
-// the category again.
-const HIDDEN_MENU_CATEGORY_KEYS: ReadonlySet<string> = new Set(["dosa", "cat-dosa"]);
-
-function isHiddenMenuCategoryKey(value: string | undefined): boolean {
-  return HIDDEN_MENU_CATEGORY_KEYS.has(normalizeCategoryKey(value ?? ""));
-}
-
+// Website-only hides (Dosa, trimmed Spring Rolls / Breads) live in lib/menu-visibility.ts so
+// the admin panel and the server-side order check use the same list.
 function isHiddenMenuCategory(category: MenuCategory): boolean {
-  return [category.id, category.slug, category.name].some(isHiddenMenuCategoryKey);
+  return isCategoryHiddenOnWebsite(category.id, category.slug, category.name);
 }
-
-function isItemInHiddenMenuCategory(item: CustomerMenuItem): boolean {
-  return [item.categoryId, item.category].some(isHiddenMenuCategoryKey);
-}
-
-// Individual dishes removed from the customer-facing menu, matched by exact document id.
-// Their categories stay visible and their Firestore records are left untouched; delete an id
-// here to show the dish again.
-const HIDDEN_MENU_ITEM_IDS: ReadonlySet<string> = new Set([
-  // Spring Rolls: only Veg Spring Roll stays on the menu.
-  "item-spring-rolls-paneer-spring-roll",
-  "item-spring-rolls-mushroom-spring-roll",
-  "item-spring-rolls-cheese-spring-roll",
-  "item-spring-rolls-mix-spring-roll",
-  // Breads & Beverages: only Rumali Roti and French Fries stay on the menu.
-  "item-breads-beverages-tandoori-roti-butter",
-  "item-breads-beverages-garlic-naan-cheese",
-  "item-breads-beverages-cold-coffee-ice-cream",
-  "item-breads-beverages-hot-coffee",
-]);
 
 function isHiddenMenuItem(item: CustomerMenuItem): boolean {
-  return HIDDEN_MENU_ITEM_IDS.has(item.id) || isItemInHiddenMenuCategory(item);
+  return isDishHiddenOnWebsite(item.id, item.categoryId, item.category);
 }
 
 function buildSections(items: CustomerMenuItem[], categories: MenuCategory[]): CustomerMenuSection[] {
@@ -492,14 +423,10 @@ export function useLiveMenu(): UseLiveMenuValue {
       setError(null);
     };
 
-    const applyMenuSnapshot = (
-      snapshot: QuerySnapshot<DocumentData>,
-      sourceCollection: "menuItems" | "menu"
-    ) => {
+    const applyMenuSnapshot = (snapshot: QuerySnapshot<DocumentData>) => {
       const nextItems = snapshot.docs
-        .map((documentSnapshot) => mapMenuItem(documentSnapshot, sourceCollection))
-        .filter((item) => !item.isDeleted)
-        .map(toCustomerMenuItem);
+        .map((documentSnapshot) => toCustomerItemFromData(documentSnapshot.id, documentSnapshot.data() as Record<string, unknown>))
+        .filter((item): item is CustomerMenuItem => item !== null);
 
       return nextItems;
     };
@@ -507,7 +434,7 @@ export function useLiveMenu(): UseLiveMenuValue {
     const unsubscribeMenuItems = onSnapshot(
       menuItemsCollection,
       (snapshot) => {
-        menuByCollection.menuItems = applyMenuSnapshot(snapshot, "menuItems");
+        menuByCollection.menuItems = applyMenuSnapshot(snapshot);
         applyResolvedMenu();
       },
       () => {
@@ -522,7 +449,7 @@ export function useLiveMenu(): UseLiveMenuValue {
     const unsubscribeMenu = onSnapshot(
       menuCollection,
       (snapshot) => {
-        menuByCollection.menu = applyMenuSnapshot(snapshot, "menu");
+        menuByCollection.menu = applyMenuSnapshot(snapshot);
         applyResolvedMenu();
       },
       () => {

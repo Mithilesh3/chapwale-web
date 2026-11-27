@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import CartAction from "../cart/cart-action";
 import { createCartItemInput } from "../../hooks/cart-utils";
 import { useLiveMenu } from "../../hooks/use-live-menu";
-import { getDishImage, getOfficialHalfFullPrice } from "./signature-menu-page";
+import { getDishImage } from "./signature-menu-page";
+import { pickDishImage } from "../../lib/dish-image";
+import { type PortionId } from "../../lib/menu-pricing";
 
 type LiveMenuItem = ReturnType<typeof useLiveMenu>["menuItems"][number];
 
@@ -14,8 +16,6 @@ type HomeDish = {
   sectionId: string;
   sectionTitle: string;
 };
-
-type VariantId = "half" | "full";
 
 const HOME_DISH_LIMIT = 8;
 const SIGNATURE_SECTION_KEYS = ["chaap-specialties", "cat-chaap-specialties"];
@@ -32,24 +32,25 @@ function formatPrice(value: number): string {
 function FeaturedDishCard({ dish, isVisible, label }: { dish: HomeDish; isVisible: boolean; label: string }) {
   const { item, sectionId, sectionTitle } = dish;
   // Same photo and half/full pricing as the Menu page, so both pages always agree.
-  const [imageSrc, setImageSrc] = useState(() => getDishImage(item.name, sectionId, sectionTitle));
-  const halfFull = getOfficialHalfFullPrice(item.name);
-  const [selectedVariant, setSelectedVariant] = useState<VariantId>("half");
+  const [imageSrc, setImageSrc] = useState(() => pickDishImage(item.image, getDishImage(item.name, sectionId, sectionTitle)));
+  // Prices and portions come from Firestore (menuItems) via lib/menu-pricing.
+  const hasPortions = item.portions.length === 2;
+  const [selectedVariant, setSelectedVariant] = useState<PortionId>(item.portions[0]?.id ?? "single");
+  const selectedPortion = item.portions.find((portion) => portion.id === selectedVariant) ?? item.portions[0] ?? null;
 
-  const unitPrice = halfFull ? halfFull[selectedVariant] : item.price;
   const cartItem = createCartItemInput({
     menuItemId: item.id || sectionId,
     name: item.name,
     image: imageSrc,
     categoryId: sectionId,
     category: sectionTitle,
-    pricingModel: halfFull ? "half_full" : "single",
-    variantId: halfFull ? selectedVariant : "single",
-    variantLabel: halfFull ? (selectedVariant === "half" ? "Half" : "Full") : "Single",
-    unitPrice,
+    pricingModel: hasPortions ? "half_full" : "single",
+    variantId: selectedPortion?.id ?? "single",
+    variantLabel: hasPortions ? selectedPortion?.label ?? "" : "Single",
+    unitPrice: selectedPortion?.price ?? 0,
   });
 
-  const variantButtonClass = (variant: VariantId) =>
+  const variantButtonClass = (variant: PortionId) =>
     [
       "inline-flex min-h-9 items-center justify-center rounded-full border px-2 text-xs font-semibold transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]",
       selectedVariant === variant
@@ -104,30 +105,25 @@ function FeaturedDishCard({ dish, isVisible, label }: { dish: HomeDish; isVisibl
           </h3>
           <div className="space-y-0.5">
             <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/60">
-              {halfFull ? "Starting From" : "Price"}
+              {hasPortions ? "Starting From" : "Price"}
             </p>
-            <p className="text-lg font-semibold text-[#FF6B00]">{formatPrice(halfFull ? halfFull.half : item.price)}</p>
+            <p className="text-lg font-semibold text-[#FF6B00]">{formatPrice(item.price)}</p>
           </div>
         </div>
 
-        {halfFull ? (
+        {hasPortions ? (
           <div className="grid grid-cols-2 gap-2" role="group" aria-label={`${item.name} portion`}>
-            <button
-              type="button"
-              aria-pressed={selectedVariant === "half"}
-              onClick={() => setSelectedVariant("half")}
-              className={variantButtonClass("half")}
-            >
-              {`Half ${formatPrice(halfFull.half)}`}
-            </button>
-            <button
-              type="button"
-              aria-pressed={selectedVariant === "full"}
-              onClick={() => setSelectedVariant("full")}
-              className={variantButtonClass("full")}
-            >
-              {`Full ${formatPrice(halfFull.full)}`}
-            </button>
+            {item.portions.map((portion) => (
+              <button
+                key={portion.id}
+                type="button"
+                aria-pressed={selectedVariant === portion.id}
+                onClick={() => setSelectedVariant(portion.id)}
+                className={variantButtonClass(portion.id)}
+              >
+                {`${portion.label} ${formatPrice(portion.price)}`}
+              </button>
+            ))}
           </div>
         ) : null}
 
@@ -140,8 +136,8 @@ function FeaturedDishCard({ dish, isVisible, label }: { dish: HomeDish; isVisibl
 
         <CartAction
           item={cartItem}
-          disabled={!item.isAvailable}
-          disabledLabel="Out Of Stock"
+          disabled={!item.isAvailable || !selectedPortion}
+          disabledLabel="Out of Stock"
           decreaseLabel="−"
           increaseLabel="+"
           addButtonClassName="mt-auto inline-flex min-h-11 w-full items-center justify-center rounded-full border border-[#FF6B00]/55 bg-[#FF6B00]/12 px-4 py-2 text-sm font-medium text-white transition duration-300 hover:bg-[#FF6B00]/24 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107]"

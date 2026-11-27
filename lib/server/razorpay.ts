@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import { fetchWithRetry } from "./firestore-admin";
 
 type CreateRazorpayOrderInput = {
   amount: number;
@@ -30,7 +31,7 @@ export function getRazorpayServerConfig() {
 export async function createRazorpayOrder(input: CreateRazorpayOrderInput): Promise<RazorpayOrderResponse> {
   const { keyId, keySecret } = getRazorpayServerConfig();
 
-  const response = await fetch("https://api.razorpay.com/v1/orders", {
+  const response = await fetchWithRetry("https://api.razorpay.com/v1/orders", {
     method: "POST",
     headers: {
       Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
@@ -43,7 +44,7 @@ export async function createRazorpayOrder(input: CreateRazorpayOrderInput): Prom
       notes: input.notes ?? {},
     }),
     cache: "no-store",
-  });
+  }, { retry: false });
 
   const data = (await response.json()) as
     | RazorpayOrderResponse
@@ -55,10 +56,61 @@ export async function createRazorpayOrder(input: CreateRazorpayOrderInput): Prom
 
   if (!response.ok || !("id" in data)) {
     const message = "error" in data ? data.error?.description : undefined;
-    throw new Error(message ?? "Unable to create Razorpay order.");
+    throw new RazorpayApiError(message ?? "Unable to create Razorpay order.", response.status);
   }
 
   return data;
+}
+
+/** A Razorpay API error with its HTTP status (4xx: Razorpay rejected the id/request). */
+export class RazorpayApiError extends Error {
+  constructor(
+    message: string,
+    readonly httpStatus: number
+  ) {
+    super(message);
+  }
+}
+
+async function razorpayGet<T>(path: string): Promise<T> {
+  const { keyId, keySecret } = getRazorpayServerConfig();
+  const response = await fetchWithRetry(`https://api.razorpay.com/v1/${path}`, {
+    headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}` },
+    cache: "no-store",
+  }, { retry: true });
+  const data = (await response.json()) as T & { error?: { description?: string } };
+
+  if (!response.ok) {
+    throw new RazorpayApiError(data.error?.description ?? "Unable to reach Razorpay.", response.status);
+  }
+
+  return data;
+}
+
+export type RazorpayPayment = {
+  id: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  status: "created" | "authorized" | "captured" | "refunded" | "failed";
+};
+
+export type RazorpayOrderDetails = {
+  id: string;
+  amount: number;
+  amount_paid: number;
+  currency: string;
+  status: "created" | "attempted" | "paid";
+  notes: Record<string, string> | unknown[];
+};
+
+/** Payment details straight from Razorpay (never trust amounts sent by the browser). */
+export function fetchRazorpayPayment(paymentId: string): Promise<RazorpayPayment> {
+  return razorpayGet<RazorpayPayment>(`payments/${encodeURIComponent(paymentId)}`);
+}
+
+export function fetchRazorpayOrder(orderId: string): Promise<RazorpayOrderDetails> {
+  return razorpayGet<RazorpayOrderDetails>(`orders/${encodeURIComponent(orderId)}`);
 }
 
 export function verifyRazorpaySignature(payload: {

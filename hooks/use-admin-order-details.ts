@@ -2,9 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
+import type { User } from "firebase/auth";
 import { db } from "../lib/firebase";
+import { requestDispatch } from "../lib/admin/dispatch";
 import {
+  assignDeliveryBoy,
   mapAdminOrderDetails,
+  markCashCollected,
+  type DeliveryBoyOption,
   updateOrderLifecycleStatus,
   type AdminOrderDetails,
 } from "../lib/admin/order-details";
@@ -16,7 +21,15 @@ type UseAdminOrderDetailsValue = {
   error: string | null;
   isConfigured: boolean;
   updating: boolean;
-  updateStatus: (nextStatus: OrderStatus, adminUid: string) => Promise<void>;
+  updateStatus: (
+    nextStatus: OrderStatus,
+    adminUid: string,
+    options?: { cancellationReason?: string }
+  ) => Promise<void>;
+  collectCash: (adminUid: string) => Promise<void>;
+  assignDelivery: (deliveryBoy: DeliveryBoyOption | null, adminUid: string) => Promise<void>;
+  /** Ready & dispatch (or send out) via the server; needs an assigned rider. */
+  dispatch: (user: User | null) => Promise<void>;
 };
 
 export function useAdminOrderDetails(orderId: string): UseAdminOrderDetailsValue {
@@ -72,7 +85,7 @@ export function useAdminOrderDetails(orderId: string): UseAdminOrderDetailsValue
   }, [isConfigured, normalizedOrderId, runtimeError]);
 
   const updateStatus = useCallback(
-    async (nextStatus: OrderStatus, adminUid: string) => {
+    async (nextStatus: OrderStatus, adminUid: string, options?: { cancellationReason?: string }) => {
       if (!db) {
         throw new Error("Firestore is not configured.");
       }
@@ -96,9 +109,84 @@ export function useAdminOrderDetails(orderId: string): UseAdminOrderDetailsValue
           adminUid,
           currentStatus: order.orderStatus,
           nextStatus,
+          orderType: order.fulfilment,
           paymentMethod: order.paymentMethod,
           paymentStatus: order.paymentStatus,
+          cancellationReason: options?.cancellationReason,
         });
+      } finally {
+        setUpdating(false);
+      }
+    },
+    [order]
+  );
+
+  const collectCash = useCallback(
+    async (adminUid: string) => {
+      if (!db || !order) {
+        throw new Error("Order not found.");
+      }
+
+      if (!adminUid) {
+        throw new Error("Admin session is invalid.");
+      }
+
+      setUpdating(true);
+
+      try {
+        await markCashCollected({
+          firestore: db,
+          orderId: order.id,
+          adminUid,
+          paymentMethod: order.paymentMethod,
+          paymentStatus: order.paymentStatus,
+          orderStatus: order.orderStatus,
+        });
+      } finally {
+        setUpdating(false);
+      }
+    },
+    [order]
+  );
+
+  const assignDelivery = useCallback(
+    async (deliveryBoy: DeliveryBoyOption | null, adminUid: string) => {
+      if (!db || !order) {
+        throw new Error("Order not found.");
+      }
+
+      if (!adminUid) {
+        throw new Error("Admin session is invalid.");
+      }
+
+      setUpdating(true);
+
+      try {
+        await assignDeliveryBoy({
+          firestore: db,
+          orderId: order.id,
+          adminUid,
+          orderStatus: order.orderStatus,
+          orderType: order.fulfilment,
+          deliveryBoy,
+        });
+      } finally {
+        setUpdating(false);
+      }
+    },
+    [order]
+  );
+
+  const dispatch = useCallback(
+    async (user: User | null) => {
+      if (!order) {
+        throw new Error("Order not found.");
+      }
+
+      setUpdating(true);
+
+      try {
+        await requestDispatch(user, order.id);
       } finally {
         setUpdating(false);
       }
@@ -113,5 +201,8 @@ export function useAdminOrderDetails(orderId: string): UseAdminOrderDetailsValue
     isConfigured,
     updating,
     updateStatus,
+    collectCash,
+    assignDelivery,
+    dispatch,
   };
 }

@@ -12,15 +12,17 @@ import {
 import { getCustomerAuthInstance } from "../../lib/customer-auth";
 import { getFirebaseAuthErrorMessage } from "../../lib/auth-errors";
 import { getCustomerProfile } from "../../lib/customer-profile";
+import { isValidIndianMobile, sanitizeIndianMobileInput } from "../../lib/phone";
 import { type CustomerProfile } from "../../types/customer";
 
 type DrawerStep = "phone" | "otp" | "profile";
 
 type ProfileFormState = {
   fullName: string;
-  email: string;
   phone: string;
 };
+
+type ProfileFieldErrors = Partial<Record<keyof ProfileFormState, string>>;
 
 type CustomerAuthDrawerProps = {
   open: boolean;
@@ -32,12 +34,11 @@ type CustomerAuthDrawerProps = {
     uid: string;
     fullName: string;
     phone: string;
-    email: string;
+    /** Not collected by this drawer; an existing stored email is left unchanged. */
+    email?: string;
     authMethod: "phone" | "email";
   }) => Promise<void>;
 };
-
-const indianMobileRegex = /^[6-9]\d{9}$/;
 const isPhoneAuthDebugEnabled = process.env.NEXT_PUBLIC_AUTH_DEBUG === "1";
 
 function getFirebaseErrorCode(error: unknown): string | null {
@@ -131,9 +132,9 @@ export default function CustomerAuthDrawer({
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState<ProfileFormState>({
     fullName: existingProfile?.fullName ?? currentUser?.displayName ?? "",
-    email: existingProfile?.email ?? currentUser?.email ?? "",
-    phone: existingProfile?.phone ?? normalizeIndianPhone(currentUser?.phoneNumber ?? ""),
+    phone: sanitizeIndianMobileInput(existingProfile?.phone || currentUser?.phoneNumber || ""),
   });
+  const [profileErrors, setProfileErrors] = useState<ProfileFieldErrors>({});
 
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
@@ -319,7 +320,7 @@ export default function CustomerAuthDrawer({
 
     const normalizedPhone = normalizeIndianPhone(phoneNumber);
 
-    if (!indianMobileRegex.test(normalizedPhone)) {
+    if (!isValidIndianMobile(normalizedPhone)) {
       setError("Please enter a valid Indian mobile number.");
       return;
     }
@@ -447,7 +448,6 @@ export default function CustomerAuthDrawer({
           uid: authUser.uid,
           fullName: customerProfile.fullName,
           phone: resolvedPhone,
-          email: customerProfile.email,
           authMethod: "phone",
         });
         return;
@@ -455,9 +455,9 @@ export default function CustomerAuthDrawer({
 
       setProfileForm({
         fullName: customerProfile?.fullName || authUser.displayName || "",
-        email: customerProfile?.email || authUser.email || "",
-        phone: normalizeIndianPhone(authUser.phoneNumber || customerProfile?.phone || phoneNumber),
+        phone: sanitizeIndianMobileInput(authUser.phoneNumber || customerProfile?.phone || phoneNumber),
       });
+      setProfileErrors({});
       setStep("profile");
     } catch (nextError) {
       const errorCode = getFirebaseErrorCode(nextError);
@@ -549,17 +549,34 @@ export default function CustomerAuthDrawer({
   };
 
   const submitProfile = async () => {
-    const auth = getCustomerAuthInstance();
-    const authUser = auth.currentUser;
+    const fullName = profileForm.fullName.trim().replace(/\s+/g, " ");
+    const phone = sanitizeIndianMobileInput(profileForm.phone);
+    const nextErrors: ProfileFieldErrors = {};
+
+    if (fullName.length < 2) {
+      nextErrors.fullName = "Please enter your full name.";
+    }
+
+    if (!isValidIndianMobile(phone)) {
+      nextErrors.phone = "Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.";
+    }
+
+    setProfileErrors(nextErrors);
+
+    if (nextErrors.fullName || nextErrors.phone) {
+      setError(null);
+      return;
+    }
+
+    if (loading) {
+      return;
+    }
+
+    const authUser = getCustomerAuthInstance().currentUser;
 
     if (!authUser) {
       setError("Session expired. Please login again.");
       setStep("phone");
-      return;
-    }
-
-    if (!profileForm.fullName.trim()) {
-      setError("Please enter your full name.");
       return;
     }
 
@@ -568,13 +585,12 @@ export default function CustomerAuthDrawer({
       setError(null);
       debugPhoneAuth("profile.submit.start");
 
-      await updateProfile(authUser, { displayName: profileForm.fullName.trim() });
+      await updateProfile(authUser, { displayName: fullName });
 
       await onAuthenticated({
         uid: authUser.uid,
-        fullName: profileForm.fullName.trim(),
-        phone: normalizeIndianPhone(profileForm.phone),
-        email: profileForm.email.trim(),
+        fullName,
+        phone,
         authMethod: "phone",
       });
       debugPhoneAuth("profile.submit.success");
@@ -635,11 +651,14 @@ export default function CustomerAuthDrawer({
                   <div className="mt-6 flex items-center gap-2 rounded-xl border border-white/15 bg-[#131313] px-3 py-2.5">
                     <span className="text-sm font-medium text-white/80">+91</span>
                     <input
+                      type="tel"
                       value={phoneNumber}
-                      onChange={(event) => setPhoneNumber(event.target.value.replace(/\D/g, "").slice(0, 10))}
+                      onChange={(event) => setPhoneNumber(sanitizeIndianMobileInput(event.target.value))}
                       placeholder="Phone Number"
                       inputMode="numeric"
-                      className="h-8 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/35"
+                      autoComplete="tel-national"
+                      aria-label="Phone number"
+                      className="h-8 min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/35"
                     />
                   </div>
 
@@ -707,48 +726,92 @@ export default function CustomerAuthDrawer({
               ) : null}
 
               {step === "profile" ? (
-                <div>
+                <form
+                  noValidate
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void submitProfile();
+                  }}
+                >
                   <h2 className="text-2xl font-bold text-white">Complete Your Profile</h2>
-                  <p className="mt-2 text-sm text-white/70">Set up your account to continue.</p>
+                  <p className="mt-2 text-sm text-white/70">Just your name and mobile number to continue.</p>
 
-                  <label className="mt-6 block space-y-2">
-                    <span className="text-sm text-white/85">Full Name</span>
+                  <div className="mt-6 space-y-2">
+                    <label htmlFor="profile-full-name" className="block text-sm text-white/85">
+                      Full Name
+                    </label>
                     <input
+                      id="profile-full-name"
+                      type="text"
                       value={profileForm.fullName}
-                      onChange={(event) => setProfileForm((previous) => ({ ...previous, fullName: event.target.value }))}
+                      onChange={(event) => {
+                        const fullName = event.target.value.slice(0, 60);
+                        setProfileForm((previous) => ({ ...previous, fullName }));
+                        setProfileErrors((previous) => ({ ...previous, fullName: undefined }));
+                      }}
                       placeholder="Enter your full name"
-                      className="h-11 w-full rounded-xl border border-white/15 bg-[#131313] px-3.5 text-sm text-white outline-none transition focus:border-[#FF6B00]"
+                      autoComplete="name"
+                      enterKeyHint="next"
+                      aria-invalid={Boolean(profileErrors.fullName)}
+                      aria-describedby={profileErrors.fullName ? "profile-full-name-error" : undefined}
+                      className={`h-12 w-full rounded-xl border bg-[#131313] px-3.5 text-base text-white outline-none transition placeholder:text-white/35 focus:border-[#FF6B00] sm:text-sm ${
+                        profileErrors.fullName ? "border-red-400/70" : "border-white/15"
+                      }`}
                     />
-                  </label>
+                    {profileErrors.fullName ? (
+                      <p id="profile-full-name-error" className="text-xs text-red-200">
+                        {profileErrors.fullName}
+                      </p>
+                    ) : null}
+                  </div>
 
-                  <label className="mt-3 block space-y-2">
-                    <span className="text-sm text-white/85">Email (optional)</span>
-                    <input
-                      value={profileForm.email}
-                      onChange={(event) => setProfileForm((previous) => ({ ...previous, email: event.target.value }))}
-                      placeholder="Enter your email (optional)"
-                      className="h-11 w-full rounded-xl border border-white/15 bg-[#131313] px-3.5 text-sm text-white outline-none transition focus:border-[#FF6B00]"
-                    />
-                  </label>
-
-                  <label className="mt-3 block space-y-2">
-                    <span className="text-sm text-white/85">Phone</span>
-                    <input
-                      value={profileForm.phone}
-                      readOnly
-                      className="h-11 w-full rounded-xl border border-white/15 bg-[#111111] px-3.5 text-sm text-white/70 outline-none"
-                    />
-                  </label>
+                  <div className="mt-4 space-y-2">
+                    <label htmlFor="profile-phone" className="block text-sm text-white/85">
+                      Phone Number
+                    </label>
+                    <div
+                      className={`flex h-12 items-center gap-2 rounded-xl border bg-[#131313] px-3.5 transition focus-within:border-[#FF6B00] ${
+                        profileErrors.phone ? "border-red-400/70" : "border-white/15"
+                      }`}
+                    >
+                      <span className="shrink-0 text-sm font-medium text-white/70">+91</span>
+                      <input
+                        id="profile-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        enterKeyHint="done"
+                        value={profileForm.phone}
+                        onChange={(event) => {
+                          const phone = sanitizeIndianMobileInput(event.target.value);
+                          setProfileForm((previous) => ({ ...previous, phone }));
+                          setProfileErrors((previous) => ({ ...previous, phone: undefined }));
+                        }}
+                        placeholder="10-digit mobile number"
+                        aria-invalid={Boolean(profileErrors.phone)}
+                        aria-describedby={profileErrors.phone ? "profile-phone-error" : "profile-phone-hint"}
+                        className="h-full min-w-0 flex-1 bg-transparent text-base tracking-wide text-white outline-none placeholder:tracking-normal placeholder:text-white/35 sm:text-sm"
+                      />
+                    </div>
+                    {profileErrors.phone ? (
+                      <p id="profile-phone-error" className="text-xs text-red-200">
+                        {profileErrors.phone}
+                      </p>
+                    ) : (
+                      <p id="profile-phone-hint" className="text-xs text-white/45">
+                        Used for order updates and delivery.
+                      </p>
+                    )}
+                  </div>
 
                   <button
-                    type="button"
+                    type="submit"
                     disabled={loading}
-                    onClick={() => void submitProfile()}
-                    className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] text-sm font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.28)] transition duration-300 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] text-sm font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.28)] transition duration-300 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {loading ? "Saving..." : "Continue"}
                   </button>
-                </div>
+                </form>
               ) : null}
 
               {error ? (

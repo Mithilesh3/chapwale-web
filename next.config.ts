@@ -39,6 +39,37 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // The Delivery Boy Portal shares the rider's GPS during a delivery, so it alone may use
+      // geolocation (this site only). The later rule wins for the same header key.
+      {
+        source: "/delivery/:path*",
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(self)",
+          },
+        ],
+      },
+      {
+        source: "/delivery",
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(self)",
+          },
+        ],
+      },
+      // Order tracking pages: the customer may share their location as the drop point
+      // ("Use my current location" on the live map). Asked only when they tap the button.
+      ...["/my-orders/:orderNumber", "/checkout/status", "/checkout/success"].map((source) => ({
+        source,
+        headers: [
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(self)",
+          },
+        ],
+      })),
     ];
   },
 };

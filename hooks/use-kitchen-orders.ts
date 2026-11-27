@@ -148,6 +148,7 @@ export function useKitchenOrders(): UseKitchenOrdersValue {
           customerUid: order.customerUid,
           adminUid,
           currentStatus: order.orderStatus,
+          orderType: order.fulfilment,
         });
       } finally {
         setUpdatingOrderId(null);

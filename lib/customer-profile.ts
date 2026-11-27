@@ -14,6 +14,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { type CustomerProfile } from "../types/customer";
+import { isValidIndianMobile } from "./phone";
 
 function normalizeIndianPhone(value: string): string {
   const digits = value.replace(/\D/g, "");
@@ -87,66 +88,73 @@ export async function getCustomerProfile(uid: string): Promise<CustomerProfile |
   return normalizeProfile(uid, data);
 }
 
-export async function createOrUpdateCustomerProfile(input: {
+export type ProfileSaveInput = {
   uid: string;
   fullName: string;
   phone: string;
-  email: string;
+  /** Optional: when omitted, an email already stored on the profile is kept as is. */
+  email?: string;
   authMethod: "phone" | "email";
-}): Promise<void> {
-  const firestore = ensureDb();
-  const reference = doc(firestore, "customers", input.uid);
-  const existing = await getDoc(reference);
+};
+
+/**
+ * The profile fields written when a customer completes their profile (timestamps are added
+ * by the caller). Pure, so it can be tested without Firestore:
+ * - the phone entered on the form is saved when it is a valid 10-digit mobile number;
+ * - email is never required: it is only written when given, so a stored email is never erased;
+ * - blocked status and order totals of an existing profile are preserved.
+ */
+export function buildProfileSaveFields(
+  existingData: Record<string, unknown> | null,
+  input: ProfileSaveInput
+): Record<string, unknown> {
   const trimmedName = input.fullName.trim();
-  const trimmedEmail = input.email.trim();
-  const normalizedInputPhone = normalizeIndianPhone(input.phone);
-  const existingData = existing.exists() ? (existing.data() as Record<string, unknown>) : null;
-  const existingBlocked = typeof existingData?.isBlocked === "boolean" ? existingData.isBlocked : false;
-  const existingTotalOrders = typeof existingData?.totalOrders === "number" ? existingData.totalOrders : 0;
-  const existingTotalSpent = typeof existingData?.totalSpent === "number" ? existingData.totalSpent : 0;
-  const existingPhone =
-    typeof existingData?.phone === "string" ? normalizeIndianPhone(existingData.phone) : "";
-  const mergedPhone = existingPhone.length > 0 ? existingPhone : normalizedInputPhone;
+  const inputPhone = normalizeIndianPhone(input.phone);
+  const emailField = typeof input.email === "string" ? { email: input.email.trim() } : {};
 
-  if (existing.exists()) {
-    await setDoc(
-      reference,
-      {
-        uid: input.uid,
-        name: trimmedName,
-        fullName: trimmedName,
-        phone: mergedPhone,
-        email: trimmedEmail,
-        authMethod: input.authMethod,
-        isBlocked: existingBlocked,
-        totalOrders: existingTotalOrders,
-        totalSpent: existingTotalSpent,
-        isProfileComplete: true,
-        lastLogin: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-    return;
-  }
-
-  await setDoc(
-    reference,
-    {
+  if (!existingData) {
+    return {
       uid: input.uid,
       name: trimmedName,
       fullName: trimmedName,
-      phone: normalizedInputPhone,
-      email: trimmedEmail,
+      phone: inputPhone,
+      email: typeof input.email === "string" ? input.email.trim() : "",
       authMethod: input.authMethod,
       isBlocked: false,
       totalOrders: 0,
       totalSpent: 0,
       isProfileComplete: true,
-      createdAt: serverTimestamp(),
-      lastLogin: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    },
+    };
+  }
+
+  const existingPhone = typeof existingData.phone === "string" ? normalizeIndianPhone(existingData.phone) : "";
+
+  return {
+    uid: input.uid,
+    name: trimmedName,
+    fullName: trimmedName,
+    phone: isValidIndianMobile(inputPhone) ? inputPhone : existingPhone || inputPhone,
+    ...emailField,
+    authMethod: input.authMethod,
+    isBlocked: typeof existingData.isBlocked === "boolean" ? existingData.isBlocked : false,
+    totalOrders: typeof existingData.totalOrders === "number" ? existingData.totalOrders : 0,
+    totalSpent: typeof existingData.totalSpent === "number" ? existingData.totalSpent : 0,
+    isProfileComplete: true,
+  };
+}
+
+export async function createOrUpdateCustomerProfile(input: ProfileSaveInput): Promise<void> {
+  const firestore = ensureDb();
+  const reference = doc(firestore, "customers", input.uid);
+  const existing = await getDoc(reference);
+  const existingData = existing.exists() ? (existing.data() as Record<string, unknown>) : null;
+  const fields = buildProfileSaveFields(existingData, input);
+
+  await setDoc(
+    reference,
+    existingData
+      ? { ...fields, lastLogin: serverTimestamp(), updatedAt: serverTimestamp() }
+      : { ...fields, createdAt: serverTimestamp(), lastLogin: serverTimestamp(), updatedAt: serverTimestamp() },
     { merge: true }
   );
 }

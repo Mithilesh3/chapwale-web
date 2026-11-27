@@ -1,11 +1,13 @@
 import { Timestamp } from "firebase/firestore";
-import { normalizeOrderStatus, type OrderStatus } from "./order-status";
-import { readStoredPaymentMethod } from "./payment";
-
-export type TrackingStep = {
-  key: "placed" | "accepted" | "preparing" | "ready" | "out-for-delivery" | "delivered";
-  label: string;
-};
+import {
+  normalizeCancellationType,
+  normalizeFulfilmentType,
+  normalizeOrderStatus,
+  type CancellationType,
+  type FulfilmentType,
+  type OrderStatus,
+} from "./order-status";
+import { readStoredPaymentMethod, readStoredPaymentStatus, type StoredPaymentStatus } from "./payment";
 
 export type CustomerTrackedItem = {
   id: string;
@@ -23,10 +25,15 @@ export type CustomerTrackedOrder = {
   orderNumber: string;
   customerName: string;
   phone: string;
+  fulfilment: FulfilmentType;
   deliveryAddress: string;
+  landmark: string;
   paymentMethod: string;
-  paymentStatus: string;
+  paymentStatus: StoredPaymentStatus;
+  transactionId: string | null;
   orderStatus: OrderStatus;
+  cancellationType: CancellationType | null;
+  cancellationReason: string;
   items: CustomerTrackedItem[];
   subtotal: number;
   gst: number;
@@ -35,16 +42,9 @@ export type CustomerTrackedOrder = {
   grandTotal: number;
   createdAt: Date | null;
   updatedAt: Date | null;
+  /** When each status was first reached, from the admin-written statusHistory. */
+  statusTimes: Partial<Record<OrderStatus, Date>>;
 };
-
-export const TRACKING_STEPS: ReadonlyArray<TrackingStep> = [
-  { key: "placed", label: "Order Placed" },
-  { key: "accepted", label: "Accepted" },
-  { key: "preparing", label: "Preparing Food" },
-  { key: "ready", label: "Ready For Pickup / Ready For Delivery" },
-  { key: "out-for-delivery", label: "Out For Delivery" },
-  { key: "delivered", label: "Delivered" },
-];
 
 function parseNumber(value: unknown): number {
   const parsed = Number(value);
@@ -100,7 +100,43 @@ function parseItems(value: unknown): CustomerTrackedItem[] {
   return items;
 }
 
+function parseStatusTimes(value: unknown): Partial<Record<OrderStatus, Date>> {
+  const times: Partial<Record<OrderStatus, Date>> = {};
+
+  if (!Array.isArray(value)) {
+    return times;
+  }
+
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) {
+      continue;
+    }
+
+    const candidate = entry as Record<string, unknown>;
+    const status = normalizeOrderStatus(candidate.status);
+    const time = parseDate(candidate.time);
+
+    if (status === "Unknown" || !time) {
+      continue;
+    }
+
+    const existing = times[status];
+    if (!existing || time < existing) {
+      times[status] = time;
+    }
+  }
+
+  return times;
+}
+
 export function mapTrackedOrder(orderId: string, data: Record<string, unknown>): CustomerTrackedOrder {
+  const createdAt = parseDate(data.createdAt);
+  const statusTimes = parseStatusTimes(data.statusHistory);
+
+  if (createdAt && !statusTimes.Pending) {
+    statusTimes.Pending = createdAt;
+  }
+
   return {
     id: orderId,
     orderNumber: typeof data.orderNumber === "string" ? data.orderNumber : orderId,
@@ -111,18 +147,29 @@ export function mapTrackedOrder(orderId: string, data: Record<string, unknown>):
         : typeof data.phone === "string"
           ? data.phone
           : "",
+    fulfilment: normalizeFulfilmentType(data.orderType),
     deliveryAddress: typeof data.deliveryAddress === "string" ? data.deliveryAddress : "",
+    landmark: typeof data.landmark === "string" ? data.landmark : "",
     paymentMethod: readStoredPaymentMethod(data.paymentMethod),
-    paymentStatus: typeof data.paymentStatus === "string" ? data.paymentStatus.toUpperCase() : "PENDING",
+    paymentStatus: readStoredPaymentStatus(data.paymentStatus),
+    transactionId:
+      typeof data.razorpayPaymentId === "string" && data.razorpayPaymentId
+        ? data.razorpayPaymentId
+        : typeof data.paymentId === "string" && data.paymentId
+          ? data.paymentId
+          : null,
     orderStatus: normalizeOrderStatus(data.orderStatus),
+    cancellationType: normalizeCancellationType(data.cancellationType),
+    cancellationReason: typeof data.cancellationReason === "string" ? data.cancellationReason : "",
     items: parseItems(data.items),
     subtotal: parseNumber(data.subtotal),
     gst: parseNumber(data.tax ?? data.gst),
     deliveryCharge: parseNumber(data.deliveryCharge),
     discount: parseNumber(data.discount ?? data.discountAmount),
     grandTotal: parseNumber(data.total ?? data.grandTotal),
-    createdAt: parseDate(data.createdAt),
+    createdAt,
     updatedAt: parseDate(data.updatedAt),
+    statusTimes,
   };
 }
 
@@ -154,7 +201,7 @@ export function formatDateTime(value: Date | null): string {
 
 export function formatTime(value: Date | null): string {
   if (!value) {
-    return "Live";
+    return "-";
   }
 
   return new Intl.DateTimeFormat("en-IN", {
@@ -163,50 +210,23 @@ export function formatTime(value: Date | null): string {
   }).format(value);
 }
 
-export function resolveCurrentStepIndex(orderStatus: OrderStatus): number {
-  if (orderStatus === "Pending") {
-    return 0;
+/**
+ * Estimated ready/arrival time, or null when it should not be shown: the order is finished
+ * or cancelled, has no creation time, or the estimate has already passed.
+ */
+export function getEstimatedTime(
+  order: Pick<CustomerTrackedOrder, "createdAt" | "orderStatus">,
+  minutes: number,
+  now: Date = new Date()
+): Date | null {
+  if (!order.createdAt || !Number.isFinite(minutes) || minutes <= 0) {
+    return null;
   }
 
-  if (orderStatus === "Accepted") {
-    return 1;
+  if (order.orderStatus === "Delivered" || order.orderStatus === "Cancelled" || order.orderStatus === "Unknown") {
+    return null;
   }
 
-  if (orderStatus === "Preparing") {
-    return 2;
-  }
-
-  if (orderStatus === "Ready") {
-    return 3;
-  }
-
-  if (orderStatus === "Out for Delivery") {
-    return 4;
-  }
-
-  if (orderStatus === "Delivered") {
-    return 5;
-  }
-
-  return 0;
-}
-
-export function customerStatusLabel(orderStatus: OrderStatus): string {
-  if (orderStatus === "Pending") {
-    return "Order Placed";
-  }
-
-  if (orderStatus === "Preparing") {
-    return "Preparing Food";
-  }
-
-  if (orderStatus === "Ready") {
-    return "Ready For Pickup / Ready For Delivery";
-  }
-
-  if (orderStatus === "Cancelled") {
-    return "Cancelled";
-  }
-
-  return orderStatus;
+  const estimate = new Date(order.createdAt.getTime() + minutes * 60 * 1000);
+  return estimate.getTime() > now.getTime() ? estimate : null;
 }

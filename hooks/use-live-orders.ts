@@ -7,8 +7,10 @@ import {
   orderBy,
   query,
 } from "firebase/firestore";
+import type { User } from "firebase/auth";
 import { db } from "../lib/firebase";
-import { canTransitionOrderStatus, type OrderStatus } from "../lib/order-status";
+import { requestDispatch } from "../lib/admin/dispatch";
+import { type OrderStatus } from "../lib/order-status";
 import { mapLiveOrder, type LiveOrder } from "../lib/admin/orders";
 import { updateOrderLifecycleStatus } from "../lib/admin/order-details";
 
@@ -25,6 +27,8 @@ type UseLiveOrdersValue = {
     nextStatus: OrderStatus,
     adminUid: string
   ) => Promise<void>;
+  /** Ready & dispatch (or send out) via the server; needs an assigned rider. */
+  dispatchOrder: (orderId: string, user: User | null) => Promise<void>;
 };
 
 export function useLiveOrders(): UseLiveOrdersValue {
@@ -105,10 +109,6 @@ export function useLiveOrders(): UseLiveOrdersValue {
         throw new Error("Admin session is invalid. Please sign in again.");
       }
 
-      if (!canTransitionOrderStatus(currentStatus, nextStatus)) {
-        throw new Error(`Invalid transition from ${currentStatus} to ${nextStatus}.`);
-      }
-
       setUpdatingOrderId(orderId);
 
       try {
@@ -126,8 +126,9 @@ export function useLiveOrders(): UseLiveOrdersValue {
           adminUid,
           currentStatus,
           nextStatus,
-           paymentMethod: activeOrder.paymentMethod,
-           paymentStatus: activeOrder.paymentStatus,
+          orderType: activeOrder.fulfilment,
+          paymentMethod: activeOrder.paymentMethod,
+          paymentStatus: activeOrder.paymentStatus,
         });
       } finally {
         setUpdatingOrderId(null);
@@ -135,6 +136,16 @@ export function useLiveOrders(): UseLiveOrdersValue {
     },
     [orders]
   );
+
+  const dispatchOrder = useCallback(async (orderId: string, user: User | null) => {
+    setUpdatingOrderId(orderId);
+
+    try {
+      await requestDispatch(user, orderId);
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  }, []);
 
   return {
     orders,
@@ -144,5 +155,6 @@ export function useLiveOrders(): UseLiveOrdersValue {
     updatingOrderId,
     newOrderSignal,
     updateOrderStatus,
+    dispatchOrder,
   };
 }

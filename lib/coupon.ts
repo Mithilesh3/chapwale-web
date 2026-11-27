@@ -174,8 +174,12 @@ export function parseCommaSeparated(value: string): string[] {
 }
 
 export function mapCoupon(snapshot: QueryDocumentSnapshot<DocumentData>): Coupon {
-  const data = snapshot.data();
-  const code = typeof data.code === "string" ? data.code : snapshot.id;
+  return mapCouponData(snapshot.id, snapshot.data());
+}
+
+/** Same mapping from plain data, so the server can map coupons it reads over REST. */
+export function mapCouponData(couponId: string, data: Record<string, unknown>): Coupon {
+  const code = typeof data.code === "string" ? data.code : couponId;
   const explicitStatus =
     typeof data.status === "string" ? data.status.trim().toLowerCase() : "";
   const derivedIsActive =
@@ -191,7 +195,7 @@ export function mapCoupon(snapshot: QueryDocumentSnapshot<DocumentData>): Coupon
   const usedCount = parseNumber(data.usedCount ?? data.totalUsed);
 
   return {
-    id: snapshot.id,
+    id: couponId,
     code,
     codeNormalized: typeof data.codeNormalized === "string" ? data.codeNormalized : normalizeCouponCode(code),
     title: typeof data.title === "string" ? data.title : "",

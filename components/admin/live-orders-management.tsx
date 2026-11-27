@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAdminAuth } from "../../hooks/use-admin-auth";
+import { ORDER_STATUSES, normalizeOrderStatus } from "../../lib/order-status";
+import { readStoredPaymentMethod } from "../../lib/payment";
 import EmptyState from "./EmptyState";
 import LoadingSkeleton from "./LoadingSkeleton";
 import OrdersFilter from "./OrdersFilter";
 import OrdersSearch from "./OrdersSearch";
-import OrdersTable from "./OrdersTable";
+import OrdersTable, { getQuickAction } from "./OrdersTable";
+import { getNextActions } from "../../lib/admin/order-details";
 import { useLiveOrders } from "../../hooks/use-live-orders";
 import {
   type LiveOrder,
@@ -67,11 +71,17 @@ function matchesPayment(order: LiveOrder, paymentFilter: PaymentFilter): boolean
     return true;
   }
 
+  const method = readStoredPaymentMethod(order.paymentMethod);
+
   if (paymentFilter === "online") {
-    return order.paymentMethod === "ONLINE";
+    return method === "ONLINE";
   }
 
-  return order.paymentMethod === "COD";
+  if (paymentFilter === "cod-due") {
+    return method === "COD" && order.paymentStatus !== "PAID" && order.orderStatus !== "Cancelled";
+  }
+
+  return method === "COD";
 }
 
 function applySort(orders: LiveOrder[], sortDirection: SortDirection): LiveOrder[] {
@@ -90,9 +100,15 @@ function applySort(orders: LiveOrder[], sortDirection: SortDirection): LiveOrder
 
 export default function LiveOrdersManagement() {
   const router = useRouter();
-  const { orders, loading, error, isConfigured, newOrderSignal } = useLiveOrders();
+  const searchParams = useSearchParams();
+  const { user } = useAdminAuth();
+  const { orders, loading, error, isConfigured, newOrderSignal, updatingOrderId, updateOrderStatus, dispatchOrder } = useLiveOrders();
   const [searchValue, setSearchValue] = useState("");
-  const [statusFilter, setStatusFilter] = useState<OrderFilterStatus>("All");
+  const [statusFilter, setStatusFilter] = useState<OrderFilterStatus>(() => {
+    const requested = normalizeOrderStatus(searchParams.get("status"));
+    return requested === "Unknown" ? "All" : requested;
+  });
+  const [actionError, setActionError] = useState<string | null>(null);
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
   const [sortDirection, setSortDirection] = useState<SortDirection>("newest");
 
@@ -106,6 +122,35 @@ export default function LiveOrdersManagement() {
 
     return applySort(matches, sortDirection);
   }, [orders, paymentFilter, searchValue, sortDirection, statusFilter]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Partial<Record<OrderFilterStatus, number>> = { All: orders.length };
+    for (const status of ORDER_STATUSES) {
+      counts[status] = orders.filter((order) => order.orderStatus === status).length;
+    }
+    return counts;
+  }, [orders]);
+
+  const advanceOrder = async (order: LiveOrder) => {
+    const action = getQuickAction(order);
+    const next = getNextActions(order.orderStatus, order.fulfilment)[0];
+    if (!action || action.disabledReason || action.kind === "assign" || (action.kind === "advance" && !next)) {
+      return;
+    }
+
+    try {
+      setActionError(null);
+      if (action.kind === "dispatch") {
+        await dispatchOrder(order.id, user);
+      } else if (next) {
+        await updateOrderStatus(order.id, order.orderStatus, next, user?.uid ?? "");
+      }
+    } catch (nextError) {
+      setActionError(
+        `${order.orderNumber}: ${nextError instanceof Error && nextError.message ? nextError.message : "Unable to update this order."}`
+      );
+    }
+  };
 
   useEffect(() => {
     if (newOrderSignal <= 0) {
@@ -136,6 +181,15 @@ export default function LiveOrdersManagement() {
         </div>
       ) : null}
 
+      {actionError ? (
+        <div className="flex items-start justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-100" role="alert">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} className="text-xs font-semibold underline">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+
       <div className="rounded-2xl border border-white/10 bg-[#141414]/92 p-4 shadow-[0_14px_38px_rgba(0,0,0,0.35)]">
         <div className="flex flex-col gap-3">
           <OrdersSearch value={searchValue} onChange={setSearchValue} />
@@ -143,6 +197,7 @@ export default function LiveOrdersManagement() {
             statusFilter={statusFilter}
             paymentFilter={paymentFilter}
             sortDirection={sortDirection}
+            statusCounts={statusCounts}
             onStatusFilterChange={setStatusFilter}
             onPaymentFilterChange={setPaymentFilter}
             onSortChange={setSortDirection}
@@ -163,12 +218,14 @@ export default function LiveOrdersManagement() {
 
         {filteredOrders.length === 0 ? (
           <div className="p-4 sm:p-6">
-            <EmptyState title="No active orders." />
+            <EmptyState title={orders.length === 0 ? "No orders yet." : "No orders match these filters."} />
           </div>
         ) : (
           <OrdersTable
             orders={filteredOrders}
             onView={(order) => router.push(`/admin/orders/${encodeURIComponent(order.id)}`)}
+            onAdvance={(order) => void advanceOrder(order)}
+            updatingOrderId={updatingOrderId}
           />
         )}
       </div>

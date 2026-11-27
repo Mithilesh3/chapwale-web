@@ -222,10 +222,10 @@ export default function Navbar() {
             className="inline-flex w-[140px] items-center self-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC107] sm:w-[150px] lg:w-[220px]"
           >
             <Image
-              src="/images/branding/chaapwale-logo.jpg"
+              src="/images/branding/chaapwale-logo-2026.jpg"
               alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
               width={1200}
-              height={478}
+              height={400}
               priority
               loading="eager"
               quality={75}
@@ -302,10 +302,10 @@ export default function Navbar() {
               onClick={() => setMobileOpen(false)}
             >
               <Image
-                src="/images/branding/chaapwale-logo.jpg"
+                src="/images/branding/chaapwale-logo-2026.jpg"
                 alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
                 width={1200}
-                height={478}
+                height={400}
                 quality={75}
                 sizes="150px"
                 className="h-auto w-[150px] rounded-md object-contain"

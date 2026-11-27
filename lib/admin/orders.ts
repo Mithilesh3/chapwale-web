@@ -1,8 +1,15 @@
 import { Timestamp, type DocumentData, type QueryDocumentSnapshot } from "firebase/firestore";
-import { type OrderStatus, normalizeOrderStatus } from "../order-status";
-import { readStoredPaymentMethod } from "../payment";
+import {
+  type CancellationType,
+  type FulfilmentType,
+  type OrderStatus,
+  normalizeCancellationType,
+  normalizeFulfilmentType,
+  normalizeOrderStatus,
+} from "../order-status";
+import { readStoredPaymentMethod, readStoredPaymentStatus, type StoredPaymentStatus } from "../payment";
 
-export type LivePaymentStatus = "PENDING" | "PAID" | "FAILED" | "UNKNOWN";
+export type LivePaymentStatus = StoredPaymentStatus;
 export type LivePaymentMethod = string;
 
 export type LiveOrderItem = {
@@ -26,9 +33,25 @@ export type LiveOrder = {
   customerName: string;
   phone: string;
   orderType: "Delivery" | "Pickup" | "Unknown";
+  /** Resolved workflow; orders saved without orderType are delivery orders. */
+  fulfilment: FulfilmentType;
   orderStatus: OrderStatus;
+  cancellationType: CancellationType | null;
+  cancellationReason: string;
   paymentMethod: LivePaymentMethod;
   paymentStatus: LivePaymentStatus;
+  paidAt: Date | null;
+  /** Who recorded the cash for a COD order (delivery boy or admin) and when. */
+  paymentCollectedByName: string;
+  paymentCollectedAt: Date | null;
+  /** Delivery assignment (existing fields: assignedDeliveryBoy*, deliveryStatus). */
+  assignedDeliveryBoy: { uid: string; name: string; phone: string } | null;
+  deliveryStatus: string;
+  deliveryAcceptedAt: Date | null;
+  /** Last rider rejection (kept after the rider is removed so the admin can see why). */
+  deliveryRejection: { riderName: string; reason: string; at: Date | null } | null;
+  deliveredByName: string;
+  deliveredAt: Date | null;
   subtotal: number;
   gst: number;
   deliveryCharge: number;
@@ -44,7 +67,7 @@ export type LiveOrder = {
 };
 
 export type OrderFilterStatus = "All" | OrderStatus;
-export type PaymentFilter = "all" | "online" | "cod";
+export type PaymentFilter = "all" | "online" | "cod" | "cod-due";
 export type SortDirection = "newest" | "oldest";
 
 function parseNumber(value: unknown): number {
@@ -66,28 +89,6 @@ function parseDate(value: unknown): Date | null {
 
 function parsePaymentMethod(value: unknown): LivePaymentMethod {
   return readStoredPaymentMethod(value);
-}
-
-function parsePaymentStatus(value: unknown): LivePaymentStatus {
-  if (typeof value !== "string") {
-    return "UNKNOWN";
-  }
-
-  const normalized = value.trim().toUpperCase();
-
-  if (normalized === "PENDING") {
-    return "PENDING";
-  }
-
-  if (normalized === "PAID") {
-    return "PAID";
-  }
-
-  if (normalized === "FAILED") {
-    return "FAILED";
-  }
-
-  return "UNKNOWN";
 }
 
 function parseOrderType(value: unknown): "Delivery" | "Pickup" | "Unknown" {
@@ -156,11 +157,13 @@ function parseItems(value: unknown): LiveOrderItem[] {
 }
 
 export function mapLiveOrder(snapshot: QueryDocumentSnapshot<DocumentData>): LiveOrder {
-  const data = snapshot.data();
+  return mapLiveOrderData(snapshot.id, snapshot.data());
+}
 
+export function mapLiveOrderData(orderId: string, data: Record<string, unknown>): LiveOrder {
   return {
-    id: snapshot.id,
-    orderNumber: typeof data.orderNumber === "string" ? data.orderNumber : snapshot.id,
+    id: orderId,
+    orderNumber: typeof data.orderNumber === "string" ? data.orderNumber : orderId,
     customerUid: typeof data.customerUid === "string" ? data.customerUid : "",
     customerName: typeof data.customerName === "string" ? data.customerName : "Guest",
     phone:
@@ -170,9 +173,40 @@ export function mapLiveOrder(snapshot: QueryDocumentSnapshot<DocumentData>): Liv
           ? data.phone
           : "",
     orderType: parseOrderType(data.orderType),
+    fulfilment: normalizeFulfilmentType(data.orderType),
     orderStatus: normalizeOrderStatus(data.orderStatus),
+    cancellationType: normalizeCancellationType(data.cancellationType),
+    cancellationReason: typeof data.cancellationReason === "string" ? data.cancellationReason : "",
     paymentMethod: parsePaymentMethod(data.paymentMethod),
-    paymentStatus: parsePaymentStatus(data.paymentStatus),
+    paymentStatus: readStoredPaymentStatus(data.paymentStatus),
+    paidAt: parseDate(data.paidAt),
+    paymentCollectedByName: typeof data.paymentCollectedByName === "string" ? data.paymentCollectedByName : "",
+    paymentCollectedAt: parseDate(data.paymentCollectedAt),
+    assignedDeliveryBoy:
+      typeof data.assignedDeliveryBoyUid === "string" && data.assignedDeliveryBoyUid
+        ? {
+            uid: data.assignedDeliveryBoyUid,
+            name: typeof data.assignedDeliveryBoyName === "string" ? data.assignedDeliveryBoyName : "Delivery partner",
+            phone: typeof data.assignedDeliveryBoyPhone === "string" ? data.assignedDeliveryBoyPhone : "",
+          }
+        : null,
+    deliveryStatus: typeof data.deliveryStatus === "string" ? data.deliveryStatus : "",
+    deliveryAcceptedAt: parseDate(data.deliveryAcceptedAt),
+    deliveryRejection:
+      data.deliveryStatus === "REJECTED"
+        ? {
+            riderName: typeof data.deliveryRejectedByName === "string" && data.deliveryRejectedByName ? data.deliveryRejectedByName : "The delivery partner",
+            reason: typeof data.deliveryRejectionReason === "string" ? data.deliveryRejectionReason : "",
+            at: parseDate(data.deliveryRejectedAt),
+          }
+        : null,
+    deliveredByName:
+      typeof data.deliveredByName === "string" && data.deliveredByName
+        ? data.deliveredByName
+        : typeof data.deliveryStatus === "string" && data.deliveryStatus === "DELIVERED" && typeof data.assignedDeliveryBoyName === "string"
+          ? data.assignedDeliveryBoyName
+          : "",
+    deliveredAt: parseDate(data.deliveryDeliveredAt),
     subtotal: parseNumber(data.subtotal),
     gst: parseNumber(data.tax ?? data.gst),
     deliveryCharge: parseNumber(data.deliveryCharge),

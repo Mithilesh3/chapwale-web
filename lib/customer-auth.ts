@@ -2,12 +2,9 @@
 
 import { app } from "./firebase";
 import {
-  browserLocalPersistence,
   createUserWithEmailAndPassword,
-  getAuth,
   onAuthStateChanged,
   sendPasswordResetEmail,
-  setPersistence,
   signInWithEmailAndPassword,
   signOut,
   type Auth,
@@ -15,9 +12,10 @@ import {
   type UserCredential,
 } from "firebase/auth";
 
-const customerAuth: Auth | null = typeof window !== "undefined" && app ? getAuth(app) : null;
+import { getBrowserAuth } from "./firebase-client-auth";
 
-let persistencePromise: Promise<void> | null = null;
+// Same Auth instance as the admin panel (one Firebase app); persistence is set once in getBrowserAuth.
+const customerAuth: Auth | null = typeof window !== "undefined" && app ? getBrowserAuth(app) : null;
 
 function ensureAuth(): Auth {
   if (!customerAuth) {
@@ -27,36 +25,22 @@ function ensureAuth(): Auth {
   return customerAuth;
 }
 
-async function ensurePersistence(instance: Auth): Promise<void> {
-  if (!persistencePromise) {
-    persistencePromise = setPersistence(instance, browserLocalPersistence).catch((error) => {
-      persistencePromise = null;
-      throw error;
-    });
-  }
-
-  await persistencePromise;
-}
-
 export function isCustomerAuthConfigured(): boolean {
   return customerAuth !== null;
 }
 
 export async function signInCustomerWithEmail(email: string, password: string): Promise<UserCredential> {
   const auth = ensureAuth();
-  await ensurePersistence(auth);
   return signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
 export async function signUpCustomerWithEmail(email: string, password: string): Promise<UserCredential> {
   const auth = ensureAuth();
-  await ensurePersistence(auth);
   return createUserWithEmailAndPassword(auth, email.trim(), password);
 }
 
 export async function sendCustomerPasswordReset(email: string): Promise<void> {
   const auth = ensureAuth();
-  await ensurePersistence(auth);
   await sendPasswordResetEmail(auth, email.trim());
 }
 
@@ -67,7 +51,6 @@ export async function signOutCustomer(): Promise<void> {
 
 export function observeCustomerAuthState(callback: (user: User | null) => void): () => void {
   const auth = ensureAuth();
-  void ensurePersistence(auth);
   return onAuthStateChanged(auth, callback);
 }
 

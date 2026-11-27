@@ -14,6 +14,8 @@ type CartActionProps = {
   increaseLabel?: string;
   disabled?: boolean;
   disabledLabel?: string;
+  /** Full class list for the disabled (out of stock) state; avoids mixing with the add button colours. */
+  disabledClassName?: string;
 };
 
 export default function CartAction({
@@ -27,6 +29,7 @@ export default function CartAction({
   increaseLabel = "[+]",
   disabled = false,
   disabledLabel = "Out Of Stock",
+  disabledClassName,
 }: CartActionProps) {
   const { quantity, add, increase, decrease } = useCartItem(item);
 
@@ -35,7 +38,11 @@ export default function CartAction({
       <button
         type="button"
         disabled
-        className={`${addButtonClassName} cursor-not-allowed border-red-400/50 bg-red-500/15 text-red-100 opacity-75 hover:translate-y-0 hover:brightness-100`}
+        aria-disabled="true"
+        className={
+          disabledClassName ??
+          `${addButtonClassName} cursor-not-allowed border-red-400/50 bg-red-500/15 text-red-100 opacity-75 hover:translate-y-0 hover:brightness-100`
+        }
       >
         {disabledLabel}
       </button>

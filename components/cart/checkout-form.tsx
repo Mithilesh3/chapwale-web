@@ -3,19 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Banknote, Bike, MapPin, SmartphoneNfc, Store } from "lucide-react";
-import {
-  collection,
-  doc,
-  getDocs,
-  increment,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  runTransaction,
-  serverTimestamp,
-  where,
-} from "firebase/firestore";
+import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { useCart } from "../../hooks/use-cart";
 import { NAVBAR_TOTAL_OFFSET_PX } from "../layout/navbar-constants";
 import { db } from "../../lib/firebase";
@@ -28,7 +16,6 @@ import { normalizeCheckoutPaymentMethod } from "../../lib/payment";
 
 type OrderType = "pickup" | "delivery";
 type PaymentMethod = "COD" | "ONLINE";
-type PaymentStatus = "PENDING" | "PAID" | "FAILED";
 
 type PaymentAttemptStatus = "idle" | "failed" | "cancelled";
 
@@ -43,10 +30,6 @@ type CheckoutFormValues = {
 };
 
 type CheckoutFormErrors = Partial<Record<keyof CheckoutFormValues, string>>;
-
-type OrderWriteResult = {
-  orderNumber: string;
-};
 
 type AppliedCoupon = {
   coupon: Coupon;
@@ -67,8 +50,6 @@ type RazorpayOrderPayload = {
   id: string;
   amount: number;
   currency: string;
-  receipt: string;
-  status: string;
 };
 
 type RazorpaySuccessPayload = {
@@ -133,8 +114,63 @@ const initialValues: CheckoutFormValues = {
   paymentMethod: "COD",
 };
 
-function getRazorpayKeyId(): string {
-  return process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ?? "";
+// ---- Server order API ------------------------------------------------------------------
+// Prices, availability, coupons and payments are verified by /api/orders/*; the browser only
+// sends dish ids, portions and quantities.
+
+type ServerQuoteLine = {
+  menuItemId: string;
+  name: string;
+  portionId: string;
+  portionLabel: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+};
+
+type ServerProblem = { menuItemId: string; name: string; reason: string };
+
+type ServerQuote = {
+  lines: ServerQuoteLine[];
+  problems: ServerProblem[];
+  itemsTotal: number;
+  discount: number;
+  subtotal: number;
+  gst: number;
+  deliveryCharge: number;
+  total: number;
+  coupon: { code: string; title: string; valid: boolean; message: string } | null;
+};
+
+class OrderApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly problems: ServerProblem[] = [],
+    readonly quote: ServerQuote | null = null
+  ) {
+    super(message);
+    this.name = "OrderApiError";
+  }
+}
+
+async function callOrderApi<T>(path: string, idToken: string, body: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    problems?: ServerProblem[];
+    quote?: ServerQuote | null;
+  };
+
+  if (!response.ok) {
+    throw new OrderApiError(data.error ?? "Unable to place your order right now.", response.status, data.problems ?? [], data.quote ?? null);
+  }
+
+  return data as T;
 }
 
 function loadRazorpayScript(): Promise<void> {
@@ -164,51 +200,12 @@ function loadRazorpayScript(): Promise<void> {
   });
 }
 
-async function createRazorpayOrder(amountInPaise: number): Promise<RazorpayOrderPayload> {
-  const response = await fetch("/api/payment/create-order", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      amount: amountInPaise,
-      currency: "INR",
-      receipt: `cw-${Date.now()}`,
-    }),
-  });
-
-  const data = (await response.json()) as RazorpayOrderPayload & { error?: string };
-
-  if (!response.ok || !data.id) {
-    throw new Error(data.error ?? "Unable to create payment order.");
-  }
-
-  return data;
-}
-
-async function verifyRazorpayPayment(payload: RazorpaySuccessPayload): Promise<void> {
-  const response = await fetch("/api/payment/verify", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-
-  const data = (await response.json()) as { verified: boolean; error?: string };
-
-  if (!response.ok || !data.verified) {
-    throw new Error(data.error ?? "Payment verification failed.");
-  }
-}
-
 async function openRazorpayCheckout(
-  order: RazorpayOrderPayload,
+  order: Pick<RazorpayOrderPayload, "id" | "amount" | "currency">,
+  keyId: string,
   customerName: string,
   customerPhone: string
 ): Promise<RazorpaySuccessPayload> {
-  const keyId = getRazorpayKeyId();
-
   if (!keyId) {
     throw new Error("Razorpay public key is missing.");
   }
@@ -280,6 +277,10 @@ async function openRazorpayCheckout(
   });
 }
 
+function customerIdForQuote(phone: string): string {
+  return phone.replace(/\D/g, "").slice(0, 10);
+}
+
 function formatCurrency(value: number): string {
   return `₹${value.toFixed(2)}`;
 }
@@ -307,209 +308,10 @@ function validate(values: CheckoutFormValues): CheckoutFormErrors {
   return errors;
 }
 
-async function createOrderWithCoupon(
-  values: CheckoutFormValues,
-  items: ReturnType<typeof useCart>["items"],
-  subtotal: number,
-  gst: number,
-  grandTotal: number,
-  appliedCoupon: AppliedCoupon | null,
-  customerUid: string | null,
-  paymentData: {
-    paymentMethod: PaymentMethod;
-    paymentStatus: PaymentStatus;
-    paymentGateway: string | null;
-    paymentId: string | null;
-    orderId: string | null;
-    signature: string | null;
-    razorpayOrderId: string | null;
-    razorpayPaymentId: string | null;
-    paidAt: Date | null;
-  },
-  selectedAddress: CustomerAddress | null
-): Promise<OrderWriteResult> {
-  if (!db) {
-    throw new Error("Firestore is not configured.");
-  }
-
-  const firestore = db;
-
-  const persistedPaymentMethod: PaymentMethod =
-    paymentData.paymentMethod === "ONLINE" ? "ONLINE" : "COD";
-  const persistedPaymentStatus: PaymentStatus =
-    persistedPaymentMethod === "ONLINE" ? "PAID" : "PENDING";
-
-  if (persistedPaymentMethod === "ONLINE") {
-    if (
-      paymentData.paymentStatus !== "PAID" ||
-      !paymentData.razorpayOrderId ||
-      !paymentData.razorpayPaymentId ||
-      !paymentData.signature
-    ) {
-      throw new Error("Online payment must be verified before creating an order.");
-    }
-  }
-
-  if (persistedPaymentMethod === "ONLINE" && paymentData.razorpayPaymentId) {
-    const existingOrderQuery = query(
-      collection(firestore, "orders"),
-      where("razorpayPaymentId", "==", paymentData.razorpayPaymentId),
-      limit(1)
-    );
-    const existingOrderSnapshot = await getDocs(existingOrderQuery);
-
-    if (!existingOrderSnapshot.empty) {
-      const existingOrder = existingOrderSnapshot.docs[0];
-      const existingOrderNumber =
-        typeof existingOrder.data().orderNumber === "string"
-          ? String(existingOrder.data().orderNumber)
-          : existingOrder.id;
-
-      return { orderNumber: existingOrderNumber };
-    }
-  }
-
-  const counterRef = doc(firestore, "meta", "ordersCounter");
-
-  const result = await runTransaction(firestore, async (transaction) => {
-    const counterSnap = await transaction.get(counterRef);
-    const current = counterSnap.exists() ? Number(counterSnap.data().current ?? 100000) : 100000;
-    const next = current + 1;
-    const orderNumber = `CW${String(next).padStart(6, "0")}`;
-    const orderRef = doc(firestore, "orders", orderNumber);
-    const notificationRef = doc(collection(firestore, "adminNotifications"));
-    const customerId = values.phoneNumber.replace(/\D/g, "");
-
-    transaction.set(
-      counterRef,
-      {
-        current: next,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-
-    transaction.set(orderRef, {
-      orderNumber,
-      customerUid,
-      selectedAddressId: selectedAddress?.id ?? null,
-      customerName: values.customerName.trim(),
-      customerId,
-      customerPhone: customerId,
-      phone: customerId,
-      orderType: values.orderType,
-      deliveryAddress: values.deliveryAddress.trim(),
-      landmark: values.landmark.trim(),
-      savedAddressSnapshot: selectedAddress
-        ? {
-            id: selectedAddress.id,
-            uid: selectedAddress.uid,
-            label: selectedAddress.label,
-            fullAddress: selectedAddress.fullAddress,
-            landmark: selectedAddress.landmark,
-            city: selectedAddress.city,
-            state: selectedAddress.state,
-            pincode: selectedAddress.pincode,
-            latitude: selectedAddress.latitude,
-            longitude: selectedAddress.longitude,
-            isDefault: selectedAddress.isDefault,
-          }
-        : null,
-      deliveryInstructions: values.deliveryInstructions.trim(),
-      items: items.map((item) => ({
-        id: item.id,
-        menuItemId: item.menuItemId,
-        name: item.name,
-        image: item.image,
-        categoryId: item.categoryId,
-        category: item.category,
-        pricingModel: item.pricingModel,
-        variantId: item.variantId,
-        variantLabel: item.variantLabel,
-        gstRate: item.gstRate,
-        unitPrice: item.unitPrice,
-        price: item.unitPrice,
-        quantity: item.quantity,
-        lineTotal: Number((item.unitPrice * item.quantity).toFixed(2)),
-      })),
-      subtotal,
-      tax: gst,
-      deliveryCharge: 0,
-      discount: appliedCoupon?.discountAmount ?? 0,
-      total: grandTotal,
-      gst,
-      grandTotal,
-      paymentMethod: persistedPaymentMethod,
-      paymentGateway: paymentData.paymentGateway,
-      paymentStatus: persistedPaymentStatus,
-      paymentId: paymentData.paymentId,
-      orderId: paymentData.orderId,
-      signature: paymentData.signature,
-      razorpayOrderId: paymentData.razorpayOrderId,
-      razorpayPaymentId: paymentData.razorpayPaymentId,
-      razorpaySignature: paymentData.signature,
-      orderStatus: "PENDING",
-      couponCode: appliedCoupon?.coupon.codeNormalized ?? null,
-      couponTitle: appliedCoupon?.coupon.title ?? null,
-      discountAmount: appliedCoupon?.discountAmount ?? 0,
-      createdAt: serverTimestamp(),
-      paidAt: persistedPaymentMethod === "ONLINE" && paymentData.paidAt ? serverTimestamp() : null,
-    });
-
-    transaction.set(notificationRef, {
-      type: "new_order",
-      title: `New order ${orderNumber}`,
-      message: `${values.customerName.trim()} placed an order for Rs ${grandTotal.toFixed(0)}.`,
-      orderId: orderNumber,
-      orderNumber,
-      orderStatus: "PENDING",
-      customerName: values.customerName.trim(),
-      grandTotal,
-      isRead: false,
-      createdAt: serverTimestamp(),
-      readAt: null,
-    });
-
-    if (appliedCoupon) {
-      const couponRef = doc(firestore, "coupons", appliedCoupon.coupon.id);
-      const usageRef = doc(
-        firestore,
-        "couponUsages",
-        `${appliedCoupon.coupon.codeNormalized}-${customerId || "guest"}-${orderNumber}`
-      );
-
-      transaction.set(
-        couponRef,
-        {
-          usedCount: increment(1),
-          totalUsed: increment(1),
-          lastUsedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      transaction.set(usageRef, {
-        couponCode: appliedCoupon.coupon.codeNormalized,
-        customerId,
-        customerUid: customerUid ?? "",
-        orderId: orderNumber,
-        usedAt: serverTimestamp(),
-        discountAmount: appliedCoupon.discountAmount,
-        orderAmount: grandTotal,
-      });
-    }
-
-    return { orderNumber };
-  });
-
-  return result;
-}
-
 export default function CheckoutForm() {
   const router = useRouter();
   const { isAuthenticated, loading: authLoading, user, profile, openAuthDrawer } = useCustomerAuth();
-  const { items, subtotal, totalItems, clearCart } = useCart();
+  const { items, subtotal, totalItems, clearCart, removeItem } = useCart();
   const [isHydrated, setIsHydrated] = useState(false);
   const [values, setValues] = useState<CheckoutFormValues>(initialValues);
   const [errors, setErrors] = useState<CheckoutFormErrors>({});
@@ -552,6 +354,67 @@ export default function CheckoutForm() {
   );
   const gst = useMemo(() => Number((discountedSubtotal * 0.05).toFixed(2)), [discountedSubtotal]);
   const grandTotal = useMemo(() => Number((discountedSubtotal + gst).toFixed(2)), [discountedSubtotal, gst]);
+
+  // Server quote: trusted prices, availability and totals for the current cart.
+  const cartPayload = useMemo(
+    () =>
+      items.map((item) => ({
+        menuItemId: item.menuItemId || item.id,
+        portionId: item.variantId ?? "single",
+        quantity: item.quantity,
+      })),
+    [items]
+  );
+  const cartKey = useMemo(() => JSON.stringify(cartPayload), [cartPayload]);
+  const [quote, setQuote] = useState<ServerQuote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const appliedCouponCode = appliedCoupon?.coupon.code ?? "";
+
+  useEffect(() => {
+    if (!isAuthenticated || !user || cartPayload.length === 0) {
+      return;
+    }
+
+    let cancelled = false;
+    const timeout = window.setTimeout(async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const data = await callOrderApi<{ quote: ServerQuote }>("/api/orders/quote", idToken, {
+          items: cartPayload,
+          couponCode: appliedCouponCode,
+          phone: customerIdForQuote(values.phoneNumber),
+        });
+        if (!cancelled) {
+          setQuote(data.quote);
+          setQuoteError(null);
+        }
+      } catch (quoteFailure) {
+        if (!cancelled) {
+          setQuote(null);
+          setQuoteError(quoteFailure instanceof Error ? quoteFailure.message : "Unable to check prices right now.");
+        }
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+    // cartKey stands in for cartPayload (stable string identity).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appliedCouponCode, cartKey, isAuthenticated, user, values.phoneNumber]);
+
+  const activeQuote = items.length > 0 ? quote : null;
+  const problemIds = useMemo(() => new Set((activeQuote?.problems ?? []).map((problem) => problem.menuItemId)), [activeQuote]);
+  const hasProblems = problemIds.size > 0;
+
+  const removeUnavailableItems = () => {
+    for (const item of items) {
+      if (problemIds.has(item.menuItemId || item.id)) {
+        removeItem(item.id);
+      }
+    }
+  };
 
   const handleChange = <K extends keyof CheckoutFormValues>(field: K, value: CheckoutFormValues[K]) => {
     setValues((prev) => ({ ...prev, [field]: value }));
@@ -768,98 +631,78 @@ export default function CheckoutForm() {
       return;
     }
 
+    if (hasProblems) {
+      setSubmitMessage("Remove the unavailable items from your cart to continue.");
+      return;
+    }
+
+    if (!user) {
+      openAuthDrawer({ postLoginRedirect: "/checkout", preferredMethod: "phone" });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       setPaymentAttemptStatus("idle");
-      let finalCoupon = appliedCoupon;
-
-      if (finalCoupon && db) {
-        const recheck = await validateCouponForCheckout({
-          firestore: db,
-          couponCode: finalCoupon.coupon.code,
-          subtotal,
-          customerId,
-          customerUid: user?.uid,
-          items,
-        });
-
-        if (!recheck.isValid || !recheck.coupon) {
-          setAppliedCoupon(null);
-          setCouponMessage(recheck.message);
-          setSubmitMessage("Coupon is no longer valid. Please review and place order again.");
-          return;
-        }
-
-        finalCoupon = {
-          coupon: recheck.coupon,
-          discountAmount: recheck.discountAmount,
-          source: finalCoupon.source,
-        };
-      }
-
-      const orderSubtotal = Number(Math.max(0, subtotal - (finalCoupon?.discountAmount ?? 0)).toFixed(2));
-      const orderGst = Number((orderSubtotal * 0.05).toFixed(2));
-      const orderGrandTotal = Number((orderSubtotal + orderGst).toFixed(2));
-
-      let paymentStatus: PaymentStatus = "PENDING";
-      let paymentGateway: string | null = null;
-      let paymentId: string | null = null;
-      let orderId: string | null = null;
-      let signature: string | null = null;
-      let razorpayOrderId: string | null = null;
-      let razorpayPaymentId: string | null = null;
-      let paidAt: Date | null = null;
 
       const selectedPaymentMethod = normalizePaymentMethod(values.paymentMethod);
+      const orderRequest = {
+        items: cartPayload,
+        couponCode: appliedCoupon?.coupon.code ?? "",
+        customer: {
+          customerName: values.customerName.trim(),
+          phone: customerId,
+          orderType: values.orderType,
+          deliveryAddress: values.deliveryAddress.trim(),
+          landmark: values.landmark.trim(),
+          deliveryInstructions: values.deliveryInstructions.trim(),
+          selectedAddressId: selectedAddressId || null,
+        },
+      };
+
+      let placed: { orderNumber: string };
 
       if (selectedPaymentMethod === "ONLINE") {
-        if (orderGrandTotal <= 0) {
-          setSubmitMessage("Online payment is unavailable for zero-value orders. Please use Cash on Delivery.");
-          return;
-        }
+        // 1) Server prices the cart and creates the Razorpay order for that exact amount.
+        const payment = await callOrderApi<{
+          razorpayOrderId: string;
+          amount: number;
+          currency: string;
+          keyId: string;
+          quote: ServerQuote;
+        }>("/api/orders/payment", await user.getIdToken(), {
+          items: cartPayload,
+          couponCode: orderRequest.couponCode,
+          phone: customerId,
+        });
+        setQuote(payment.quote);
 
         await loadRazorpayScript();
-
-        const razorpayOrder = await createRazorpayOrder(Math.round(orderGrandTotal * 100));
         const paymentResult = await openRazorpayCheckout(
-          razorpayOrder,
+          { id: payment.razorpayOrderId, amount: payment.amount, currency: payment.currency },
+          payment.keyId,
           values.customerName.trim(),
           customerId
         );
 
-        await verifyRazorpayPayment(paymentResult);
-
-        paymentStatus = "PAID";
-        paymentGateway = "razorpay";
-        paymentId = paymentResult.razorpayPaymentId;
-        orderId = paymentResult.razorpayOrderId;
-        signature = paymentResult.razorpaySignature;
-        razorpayOrderId = paymentResult.razorpayOrderId;
-        razorpayPaymentId = paymentResult.razorpayPaymentId;
-        paidAt = new Date();
+        // 2) Server verifies the payment with Razorpay before writing a PAID order.
+        placed = await callOrderApi<{ orderNumber: string }>("/api/orders", await user.getIdToken(true), {
+          ...orderRequest,
+          paymentMethod: "ONLINE",
+          razorpay: {
+            orderId: paymentResult.razorpayOrderId,
+            paymentId: paymentResult.razorpayPaymentId,
+            signature: paymentResult.razorpaySignature,
+          },
+        });
+      } else {
+        placed = await callOrderApi<{ orderNumber: string }>("/api/orders", await user.getIdToken(), {
+          ...orderRequest,
+          paymentMethod: "COD",
+        });
       }
 
-      const { orderNumber } = await createOrderWithCoupon(
-        values,
-        items,
-        orderSubtotal,
-        orderGst,
-        orderGrandTotal,
-        finalCoupon,
-        user?.uid ?? null,
-        {
-          paymentMethod: selectedPaymentMethod,
-          paymentStatus,
-          paymentGateway,
-          paymentId,
-          orderId,
-          signature,
-          razorpayOrderId,
-          razorpayPaymentId,
-          paidAt,
-        },
-        savedAddresses.find((address) => address.id === selectedAddressId) ?? null
-      );
+      const { orderNumber } = placed;
       clearCart();
       setSubmitMessage(`Order placed successfully. Your order number is ${orderNumber}.`);
       setValues(initialValues);
@@ -870,6 +713,33 @@ export default function CheckoutForm() {
       setPaymentAttemptStatus("idle");
       router.push(`/checkout/success?order=${encodeURIComponent(orderNumber)}`);
     } catch (error) {
+      if (error instanceof OrderApiError) {
+        if (error.status === 401) {
+          openAuthDrawer({ postLoginRedirect: "/checkout", preferredMethod: "phone" });
+        }
+
+        if (error.quote) {
+          setQuote(error.quote);
+        }
+
+        if (error.status === 409 && appliedCoupon && error.quote?.coupon && !error.quote.coupon.valid) {
+          setAppliedCoupon(null);
+          setCouponMessage(error.quote.coupon.message);
+        }
+
+        if (error.status === 402) {
+          setPaymentAttemptStatus("failed");
+          setCheckoutToast({ message: "Payment could not be verified.", kind: "error" });
+        }
+
+        setSubmitMessage(
+          error.status === 402
+            ? `${error.message} If money was deducted, please contact the restaurant.`
+            : error.message
+        );
+        return;
+      }
+
       if (error instanceof RazorpayFlowError) {
         if (error.code === "cancelled") {
           setPaymentAttemptStatus("cancelled");
@@ -1098,7 +968,7 @@ export default function CheckoutForm() {
 
             <button
               type="submit"
-              disabled={isCartEmpty || isSubmitting || !isAuthenticated}
+              disabled={isCartEmpty || isSubmitting || !isAuthenticated || hasProblems}
               className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.28)] transition duration-300 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? (
@@ -1143,17 +1013,44 @@ export default function CheckoutForm() {
             {couponMessage ? <p className="mt-2 text-xs text-white/70">{couponMessage}</p> : null}
           </div>
 
+          {hasProblems ? (
+            <div className="mt-4 rounded-xl border border-red-500/45 bg-red-500/10 p-3 text-sm text-red-100" role="alert">
+              <p className="font-semibold">Some items are no longer available</p>
+              <ul className="mt-1 list-disc pl-5 text-red-100/90">
+                {(activeQuote?.problems ?? []).map((problem) => (
+                  <li key={problem.menuItemId}>{problem.name} — out of stock</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={removeUnavailableItems}
+                className="mt-2 inline-flex min-h-10 items-center rounded-lg border border-red-300/50 px-3 text-xs font-semibold text-red-50 hover:bg-red-500/20"
+              >
+                Remove unavailable items
+              </button>
+            </div>
+          ) : null}
+
           <div className="mt-5 space-y-3">
             {items.length > 0 ? (
-              items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-3 text-sm text-white/80">
-                  <p className="truncate">
-                    {item.name}
-                    {item.variantLabel ? ` (${item.variantLabel})` : ""} x{item.quantity}
-                  </p>
-                  <p className="shrink-0">₹{(item.unitPrice * item.quantity).toFixed(2)}</p>
-                </div>
-              ))
+              items.map((item) => {
+                const serverLine = activeQuote?.lines.find(
+                  (line) => line.menuItemId === (item.menuItemId || item.id) && line.portionId === (item.variantId ?? "single")
+                );
+                const unavailable = problemIds.has(item.menuItemId || item.id);
+                const lineTotal = serverLine ? serverLine.lineTotal : item.unitPrice * item.quantity;
+
+                return (
+                  <div key={item.id} className={`flex items-center justify-between gap-3 text-sm ${unavailable ? "text-red-200" : "text-white/80"}`}>
+                    <p className="truncate">
+                      {item.name}
+                      {item.variantLabel && item.variantLabel !== "Single" ? ` (${item.variantLabel})` : ""} x{item.quantity}
+                      {unavailable ? <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">Out of stock</span> : null}
+                    </p>
+                    <p className="shrink-0">{unavailable ? "—" : formatCurrency(lineTotal)}</p>
+                  </div>
+                );
+              })
             ) : (
               <p className="text-sm text-white/65">Your cart is empty.</p>
             )}
@@ -1162,26 +1059,27 @@ export default function CheckoutForm() {
           <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
             <div className="flex items-center justify-between text-sm text-white/80">
               <span>Subtotal</span>
-              <span>{formatCurrency(subtotal)}</span>
+              <span>{formatCurrency(activeQuote ? activeQuote.itemsTotal : subtotal)}</span>
             </div>
-            {appliedCoupon ? (
+            {(activeQuote ? activeQuote.discount : discountAmount) > 0 ? (
               <div className="flex items-center justify-between text-sm text-emerald-200">
-                <span>Savings ({appliedCoupon.coupon.code})</span>
-                <span>-{formatCurrency(discountAmount)}</span>
+                <span>Savings{appliedCoupon ? ` (${appliedCoupon.coupon.code})` : ""}</span>
+                <span>-{formatCurrency(activeQuote ? activeQuote.discount : discountAmount)}</span>
               </div>
             ) : null}
             <div className="flex items-center justify-between text-sm text-white/80">
-              <span>Discounted Subtotal</span>
-              <span>{formatCurrency(discountedSubtotal)}</span>
-            </div>
-            <div className="flex items-center justify-between text-sm text-white/80">
               <span>GST (5%)</span>
-              <span>{formatCurrency(gst)}</span>
+              <span>{formatCurrency(activeQuote ? activeQuote.gst : gst)}</span>
             </div>
             <div className="flex items-center justify-between text-base font-semibold text-white">
               <span>Grand Total</span>
-              <span>{formatCurrency(grandTotal)}</span>
+              <span>{formatCurrency(activeQuote ? activeQuote.total : grandTotal)}</span>
             </div>
+            {!activeQuote && items.length > 0 ? (
+              <p className="text-xs text-white/45">
+                {quoteError && isAuthenticated ? quoteError : "Final prices are confirmed when you sign in and place the order."}
+              </p>
+            ) : null}
           </div>
         </aside>
       </div>

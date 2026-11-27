@@ -39,10 +39,10 @@ export default function Footer() {
           <div className="flex flex-col items-center sm:items-start">
             <Link href="/" className="inline-flex items-center" aria-label="ChaapWale home">
               <Image
-                src="/images/branding/chaapwale-logo.jpg"
+                src="/images/branding/chaapwale-logo-2026.jpg"
                 alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
                 width={1200}
-                height={478}
+                height={400}
                 loading="eager"
                 quality={75}
                 sizes="180px"

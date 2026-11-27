@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdminAuth } from "../../../hooks/use-admin-auth";
-import { getSafeErrorMessage } from "../../../lib/auth-errors";
 
 type LoginFormState = {
   email: string;
@@ -44,7 +43,9 @@ export default function AdminLoginPage() {
       await login(formState.email, formState.password);
       router.replace("/admin/dashboard");
     } catch (nextError) {
-      const message = getSafeErrorMessage(nextError, "Unable to sign in.");
+      // The admin auth provider only throws user-safe messages (wrong password, no admin
+      // access, Firebase not configured, ...), so show them instead of a generic fallback.
+      const message = nextError instanceof Error && nextError.message ? nextError.message : "Unable to sign in.";
       setSubmitError(message);
     } finally {
       setIsSubmitting(false);
@@ -72,7 +73,7 @@ export default function AdminLoginPage() {
                 value={formState.email}
                 onChange={(event) => updateField("email", event.target.value)}
                 className="h-11 w-full rounded-xl border border-white/15 bg-[#1a1a1a] px-3.5 text-sm text-white outline-none transition placeholder:text-white/35 focus:border-[#FF6B00]"
-                placeholder="admin@chaapwale.in"
+                placeholder="Admin email address"
               />
             </label>
 

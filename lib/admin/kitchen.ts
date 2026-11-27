@@ -1,19 +1,20 @@
 import {
-  arrayUnion,
-  doc,
   onSnapshot,
   orderBy,
   query,
   collection,
-  Timestamp,
-  serverTimestamp,
-  updateDoc,
   type Firestore,
   type QueryDocumentSnapshot,
   type DocumentData,
 } from "firebase/firestore";
-import { normalizeOrderStatus, type OrderStatus } from "../order-status";
-import { createNotification } from "../notifications";
+import {
+  normalizeFulfilmentType,
+  normalizeOrderStatus,
+  type FulfilmentType,
+  type OrderStatus,
+} from "../order-status";
+import { readStoredPaymentMethod } from "../payment";
+import { updateOrderLifecycleStatus } from "./order-details";
 
 export type KitchenOrderStatus = "Accepted" | "Preparing" | "Ready";
 
@@ -30,6 +31,7 @@ export type KitchenOrder = {
   customerUid: string;
   customerName: string;
   orderType: "Delivery" | "Pickup" | "Unknown";
+  fulfilment: FulfilmentType;
   items: KitchenOrderItem[];
   specialInstructions: string;
   grandTotal: number;
@@ -155,12 +157,12 @@ export function mapKitchenOrder(snapshot: QueryDocumentSnapshot<DocumentData>): 
     customerUid: typeof data.customerUid === "string" ? data.customerUid : "",
     customerName: typeof data.customerName === "string" ? data.customerName : "Guest",
     orderType: parseOrderType(data.orderType),
+    fulfilment: normalizeFulfilmentType(data.orderType),
     items: parseItems(data.items),
     specialInstructions:
       typeof data.deliveryInstructions === "string" ? data.deliveryInstructions : "",
     grandTotal: parseNumber(data.total ?? data.grandTotal),
-    paymentMethod:
-      typeof data.paymentMethod === "string" ? data.paymentMethod : "UNKNOWN",
+    paymentMethod: readStoredPaymentMethod(data.paymentMethod),
     createdAt: parseDate(data.createdAt),
     acceptedAt: extractAcceptedAt(data),
     orderStatus: kitchenStatus,
@@ -203,30 +205,6 @@ function nextKitchenStatus(status: KitchenOrderStatus): KitchenOrderStatus | nul
   return null;
 }
 
-function statusTitle(status: KitchenOrderStatus): string {
-  if (status === "Preparing") {
-    return "Food is being prepared";
-  }
-
-  if (status === "Ready") {
-    return "Your order is ready";
-  }
-
-  return "Order Update";
-}
-
-function statusMessage(status: KitchenOrderStatus, orderNumber: string): string {
-  if (status === "Preparing") {
-    return `Food for order ${orderNumber} is being prepared.`;
-  }
-
-  if (status === "Ready") {
-    return `Your order ${orderNumber} is ready.`;
-  }
-
-  return `Your order ${orderNumber} status was updated.`;
-}
-
 export async function updateKitchenOrderStatus(params: {
   firestore: Firestore;
   orderId: string;
@@ -234,37 +212,17 @@ export async function updateKitchenOrderStatus(params: {
   customerUid: string;
   adminUid: string;
   currentStatus: KitchenOrderStatus;
+  orderType?: FulfilmentType;
 }): Promise<void> {
-  const { firestore, orderId, orderNumber, customerUid, adminUid, currentStatus } = params;
+  const { currentStatus, ...rest } = params;
   const nextStatus = nextKitchenStatus(currentStatus);
 
   if (!nextStatus) {
     throw new Error("No kitchen action available for this order.");
   }
 
-  const orderRef = doc(firestore, "orders", orderId);
-
-  await updateDoc(orderRef, {
-    orderStatus: nextStatus,
-    updatedAt: serverTimestamp(),
-    statusHistory: arrayUnion({
-      status: nextStatus,
-      time: Timestamp.now(),
-      updatedBy: adminUid,
-    }),
-  });
-
-  if (customerUid) {
-    await createNotification(firestore, {
-      customerUid,
-      orderNumber,
-      orderId,
-      type: "order_status",
-      title: statusTitle(nextStatus),
-      message: statusMessage(nextStatus, orderNumber),
-      status: nextStatus,
-    });
-  }
+  // Same write path as the order screens, so kitchen and delivery use identical statuses.
+  await updateOrderLifecycleStatus({ ...rest, currentStatus, nextStatus });
 }
 
 export function formatKitchenCurrency(value: number): string {

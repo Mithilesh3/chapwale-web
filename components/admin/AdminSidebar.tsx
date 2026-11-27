@@ -11,11 +11,14 @@ import {
   Users,
   UtensilsCrossed,
 } from "lucide-react";
+import { ADMIN_FEATURES, type AdminFeature } from "../../lib/admin/features";
 
 type AdminNavItem = {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  /** Shown only when this admin feature is enabled (see lib/admin/features.ts). */
+  feature?: AdminFeature;
 };
 
 type AdminSidebarProps = {
@@ -26,16 +29,18 @@ type AdminSidebarProps = {
   isLoggingOut: boolean;
 };
 
-const navItems: AdminNavItem[] = [
+const allNavItems: AdminNavItem[] = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/orders", label: "Orders", icon: ClipboardList },
-  { href: "/admin/kitchen", label: "Kitchen", icon: ChefHat },
+  { href: "/admin/kitchen", label: "Kitchen", icon: ChefHat, feature: "kitchen" },
   { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
   { href: "/admin/coupons", label: "Coupons", icon: Tags },
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/admin/settings", label: "Settings", icon: Settings },
 ];
+
+const navItems = allNavItems.filter((item) => !item.feature || ADMIN_FEATURES[item.feature]);
 
 function isActiveRoute(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -50,7 +55,7 @@ export default function AdminSidebar({
 }: AdminSidebarProps) {
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-40 w-72 border-r border-white/10 bg-[#111111]/95 px-5 py-6 backdrop-blur transition-transform duration-300 lg:static lg:translate-x-0 ${
+      className={`fixed inset-y-0 left-0 z-40 w-72 border-r border-white/10 bg-[#111111]/95 px-5 py-6 backdrop-blur transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:overflow-y-auto ${
         open ? "translate-x-0" : "-translate-x-full"
       }`}
     >

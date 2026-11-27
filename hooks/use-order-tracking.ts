@@ -13,6 +13,7 @@ type RestaurantTrackingSettings = {
   supportPhone: string;
   whatsappNumber: string;
   estimatedDeliveryMinutes: number;
+  estimatedPreparationMinutes: number;
 };
 
 type UseOrderTrackingValue = {
@@ -99,6 +100,12 @@ function trackingReducer(state: TrackingState, action: TrackingAction): Tracking
 }
 
 const DEFAULT_ESTIMATED_DELIVERY_MINUTES = 40;
+const DEFAULT_ESTIMATED_PREPARATION_MINUTES = 20;
+
+function readPositiveMinutes(value: unknown, fallback: number): number {
+  const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 export function useOrderTracking(
   orderNumber: string,
@@ -117,6 +124,7 @@ export function useOrderTracking(
     supportPhone: "",
     whatsappNumber: "",
     estimatedDeliveryMinutes: DEFAULT_ESTIMATED_DELIVERY_MINUTES,
+    estimatedPreparationMinutes: DEFAULT_ESTIMATED_PREPARATION_MINUTES,
   });
 
   useEffect(() => {
@@ -136,18 +144,17 @@ export function useOrderTracking(
           ? (data.orderSettings as Record<string, unknown>)
           : null;
 
-      const estimatedDeliveryRaw =
-        typeof orderSettings?.estimatedDeliveryTime === "string"
-          ? Number(orderSettings.estimatedDeliveryTime)
-          : DEFAULT_ESTIMATED_DELIVERY_MINUTES;
-
       setSettings({
         supportPhone: typeof general?.supportPhone === "string" ? general.supportPhone : "",
         whatsappNumber: typeof general?.whatsappNumber === "string" ? general.whatsappNumber : "",
-        estimatedDeliveryMinutes:
-          Number.isFinite(estimatedDeliveryRaw) && estimatedDeliveryRaw > 0
-            ? estimatedDeliveryRaw
-            : DEFAULT_ESTIMATED_DELIVERY_MINUTES,
+        estimatedDeliveryMinutes: readPositiveMinutes(
+          orderSettings?.estimatedDeliveryTime ?? data?.estimatedDeliveryTime,
+          DEFAULT_ESTIMATED_DELIVERY_MINUTES
+        ),
+        estimatedPreparationMinutes: readPositiveMinutes(
+          orderSettings?.estimatedPreparationTime ?? data?.estimatedPreparationTime,
+          DEFAULT_ESTIMATED_PREPARATION_MINUTES
+        ),
       });
     });
 

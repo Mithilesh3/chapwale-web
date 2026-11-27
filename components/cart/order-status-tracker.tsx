@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useSyncExternalStore } from "react";
-import { MessageCircleMore, Phone, Store } from "lucide-react";
-import EstimatedDelivery from "../orders/EstimatedDelivery";
-import OrderSummary from "../orders/OrderSummary";
-import OrderTimeline from "../orders/OrderTimeline";
-import PaymentSummary from "../orders/PaymentSummary";
+import { useMemo } from "react";
 import { normalizePhone } from "../../lib/order-tracking";
 import { useOrderTracking } from "../../hooks/use-order-tracking";
+import { useIsClient } from "../../hooks/use-is-client";
+import OrderStatusCard from "../orders/OrderStatusCard";
+import OrderDetailsDisclosure from "../orders/OrderDetailsDisclosure";
+import OrderSummary from "../orders/OrderSummary";
+import ContactActions from "../orders/ContactActions";
+import LiveTrackingPanel from "../orders/LiveTrackingPanel";
+import { useCustomerAuth } from "../../hooks/use-customer-auth";
 
 type OrderStatusTrackerProps = {
   orderNumber: string;
@@ -16,16 +18,14 @@ type OrderStatusTrackerProps = {
   searchNonce?: number;
 };
 
-function normalizeContactNumber(value: string): string {
-  return value.replace(/\D/g, "");
-}
-
-const subscribeNoop = () => () => {};
-
-// false during server render and hydration, true afterwards. Firebase only exists in the
-// browser, so tracking state must not be rendered until then (avoids a hydration mismatch).
-function useIsClient(): boolean {
-  return useSyncExternalStore(subscribeNoop, () => true, () => false);
+export function OrderTrackerSkeleton() {
+  return (
+    <div className="space-y-3" aria-busy="true" aria-label="Loading order status">
+      <div className="h-40 animate-pulse rounded-2xl border border-white/10 bg-white/5" />
+      <div className="h-11 animate-pulse rounded-xl bg-white/5" />
+      <div className="h-12 animate-pulse rounded-2xl bg-white/5" />
+    </div>
+  );
 }
 
 export default function OrderStatusTracker({
@@ -38,16 +38,9 @@ export default function OrderStatusTracker({
     customerPhoneFilter,
     searchNonce
   );
-
-  const supportPhoneDigits = useMemo(
-    () => normalizeContactNumber(settings.supportPhone),
-    [settings.supportPhone]
-  );
-  const whatsappDigits = useMemo(
-    () => normalizeContactNumber(settings.whatsappNumber),
-    [settings.whatsappNumber]
-  );
   const isClient = useIsClient();
+  const { user, openAuthDrawer } = useCustomerAuth();
+  const getToken = useMemo(() => (user ? () => user.getIdToken() : null), [user]);
 
   if (isClient && !isConfigured) {
     return (
@@ -58,16 +51,7 @@ export default function OrderStatusTracker({
   }
 
   if (!isClient || loading) {
-    return (
-      <div className="rounded-2xl border border-white/10 bg-white/5 p-5 text-sm text-white/70">
-        <div className="h-5 w-44 animate-pulse rounded bg-white/10" />
-        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <div className="h-16 animate-pulse rounded-xl bg-white/10" />
-          <div className="h-16 animate-pulse rounded-xl bg-white/10" />
-          <div className="h-16 animate-pulse rounded-xl bg-white/10" />
-        </div>
-      </div>
-    );
+    return <OrderTrackerSkeleton />;
   }
 
   if (error) {
@@ -78,7 +62,8 @@ export default function OrderStatusTracker({
     );
   }
 
-  if (phoneMismatch) {
+  const normalizedFilter = normalizePhone(customerPhoneFilter ?? "");
+  if (phoneMismatch || (order && normalizedFilter && normalizePhone(order.phone) !== normalizedFilter)) {
     return (
       <div className="rounded-2xl border border-red-500/35 bg-red-500/10 p-4 text-sm text-red-100">
         Phone number does not match this order.
@@ -90,7 +75,7 @@ export default function OrderStatusTracker({
     return (
       <div className="rounded-2xl border border-white/10 bg-white/5 p-6 text-center">
         <p className="text-lg font-semibold text-white">Order Not Found</p>
-        <p className="mt-2 text-sm text-white/65">Start a fresh order to see live tracking updates.</p>
+        <p className="mt-2 text-sm text-white/65">Check the order number, or start a fresh order.</p>
         <Link
           href="/menu"
           className="mt-4 inline-flex h-10 items-center justify-center rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E53935] px-4 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(255,107,0,0.28)]"
@@ -101,52 +86,34 @@ export default function OrderStatusTracker({
     );
   }
 
-  const normalizedFilter = normalizePhone(customerPhoneFilter ?? "");
-  if (normalizedFilter && normalizePhone(order.phone) !== normalizedFilter) {
-    return (
-      <div className="rounded-2xl border border-red-500/35 bg-red-500/10 p-4 text-sm text-red-100">
-        Phone number does not match this order.
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-4 rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-5">
-      <EstimatedDelivery order={order} estimatedDeliveryMinutes={settings.estimatedDeliveryMinutes} />
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[0.95fr_1.05fr]">
-        <OrderTimeline order={order} />
-        <div className="space-y-4">
-          <PaymentSummary order={order} />
-          <OrderSummary order={order} />
-        </div>
+    <div className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm text-white/60">
+          Order <span className="font-semibold text-white">#{order.orderNumber}</span>
+        </p>
+        <p className="text-xs text-white/45">{order.fulfilment === "pickup" ? "Pickup" : "Delivery"}</p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Link
-          href="/#contact"
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs font-semibold text-white transition hover:border-[#FF6B00]"
-        >
-          <Store className="h-3.5 w-3.5" aria-hidden="true" />
-          Restaurant Contact
-        </Link>
-        <a
-          href={supportPhoneDigits ? `tel:${supportPhoneDigits}` : "/#contact"}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs font-semibold text-white transition hover:border-[#FF6B00]"
-        >
-          <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-          Call
-        </a>
-        <a
-          href={whatsappDigits ? `https://wa.me/${whatsappDigits}` : "https://wa.me/919278309911"}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/20 px-3 text-xs font-semibold text-white transition hover:border-[#FF6B00]"
-        >
-          <MessageCircleMore className="h-3.5 w-3.5" aria-hidden="true" />
-          WhatsApp
-        </a>
-      </div>
+      <OrderStatusCard
+        order={order}
+        estimatedDeliveryMinutes={settings.estimatedDeliveryMinutes}
+        estimatedPreparationMinutes={settings.estimatedPreparationMinutes}
+      />
+
+      {order.orderStatus === "Out for Delivery" && order.fulfilment === "delivery" ? (
+        <LiveTrackingPanel orderId={order.id} getToken={getToken} onNeedLogin={() => openAuthDrawer()} allowDropPoint defaultOpen={Boolean(getToken)} />
+      ) : null}
+
+      <OrderSummary order={order} />
+
+      <ContactActions
+        supportPhone={settings.supportPhone}
+        whatsappNumber={settings.whatsappNumber}
+        orderNumber={order.orderNumber}
+      />
+
+      <OrderDetailsDisclosure order={order} includeSummary={false} />
     </div>
   );
 }

@@ -9,6 +9,9 @@ import CartAction from "../cart/cart-action";
 import CartDrawer from "../cart/cart-drawer";
 import { createCartItemInput } from "../../hooks/cart-utils";
 import { useLiveMenu } from "../../hooks/use-live-menu";
+import { type PortionId, type PortionOption } from "../../lib/menu-pricing";
+import { pickDishImage } from "../../lib/dish-image";
+import { isUploadedImage } from "../../lib/admin/image-upload";
 
 type MenuTag = "bestSeller";
 
@@ -91,13 +94,7 @@ type CardItem = {
   isVeg: boolean;
   isFeatured: boolean;
   isAvailable: boolean;
-};
-
-type VariantId = "half" | "full";
-
-type OfficialHalfFullPrice = {
-  half: number;
-  full: number;
+  portions: PortionOption[];
 };
 
 type CategoryChip = {
@@ -115,58 +112,6 @@ function normalizeCategory(value: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
-}
-
-const OFFICIAL_HALF_FULL_BY_DISH: Record<string, OfficialHalfFullPrice> = {
-  "malai-chaap": { half: 149.50, full: 276 },
-  "chatpata-chaap": { half: 138, full: 253 },
-  "afghani-chaap": { half: 149.50, full: 276 },
-  "kfc-latpata-chaap": { half: 161, full: 287.50 },
-  "achari-chaap": { half: 138, full: 264.50 },
-  "latpata-nagin-chaap": { half: 149.50, full: 264.50 },
-  "amritsari-chaap": { half: 138, full: 264.50 },
-  "jagga-daku-chaap": { half: 138, full: 264.50 },
-  "chilli-chaap": { half: 138, full: 253 },
-  "kfc-chaap": { half: 149.50, full: 253 },
-
-  "paneer-tikka": { half: 138, full: 264.50 },
-  "paneer-malai-tikka": { half: 149.50, full: 287.50 },
-  "paneer-achari-tikka": { half: 138, full: 264.50 },
-  "paneer-hariyali-tikka": { half: 149.50, full: 287.50 },
-
-  "paneer-chilli-fry": { half: 138, full: 207 },
-  "mushroom-chilli": { half: 149.50, full: 218.50 },
-  "potato-chilli": { half: 126.50, full: 195.50 },
-  "crispy-baby-corn-chilli": { half: 149.50, full: 241.50 },
-  "honey-chilli-potato": { half: 80.50, full: 138 },
-  "crispy-corn-chilli": { half: 126.50, full: 218.50 },
-  "paneer-65": { half: 138, full: 253 },
-  "paneer-kurkure": { half: 149.50, full: 287.50 },
-
-  "veg-manchurian": { half: 103.50, full: 184 },
-  "paneer-manchurian": { half: 126.50, full: 207 },
-
-  "veg-chaap-rogan-josh": { half: 184, full: 345 },
-  "kadhai-chaap": { half: 184, full: 345 },
-  "chaap-do-pyaza": { half: 184, full: 345 },
-  "soya-chaap-keema": { half: 184, full: 345 },
-
-  "mix-veg-noodles": { half: 103.50, full: 195.50 },
-  "paneer-noodles": { half: 92, full: 172.50 },
-  "veg-noodles": { half: 69, full: 138 },
-  "veg-hakka-noodles": { half: 103.50, full: 184 },
-  "veg-chilli-garlic-noodles": { half: 92, full: 161 },
-
-  "chaap-dum-biryani": { half: 138, full: 264.50 },
-  "veg-fried-rice": { half: 69, full: 126.50 },
-  "mix-veg-fried-rice": { half: 92, full: 172.50 },
-  "paneer-fried-rice": { half: 92, full: 149.50 },
-  "veg-chilli-garlic-rice": { half: 80.50, full: 172.50 },
-};
-
-export function getOfficialHalfFullPrice(name: string): OfficialHalfFullPrice | null {
-  const key = normalizeCategory(name);
-  return OFFICIAL_HALF_FULL_BY_DISH[key] ?? null;
 }
 
 const CATEGORY_IMAGE_BY_ID: Record<string, string> = {
@@ -277,20 +222,25 @@ const DISH_IMAGE_BY_NAME: Record<string, string> = {
   "hot-coffee": "/images/menu/beverages/hot-coffee.jpg",
 };
 
-function resolveCategoryImage(categoryId: string, categoryLabel: string): string {
+/** Bundled photo for a category, or "" when there is none (e.g. a newly added category). */
+export function findBundledCategoryImage(categoryId: string, categoryLabel: string): string {
   const byId = CATEGORY_IMAGE_BY_ID[categoryId];
   if (byId) {
     return byId;
   }
 
   const normalizedLabel = normalizeCategory(categoryLabel);
-  const byTitle = CATEGORY_IMAGE_BY_TITLE[normalizedLabel] ?? CATEGORY_IMAGE_BY_TITLE[categoryLabel.toLowerCase()];
-  if (byTitle) {
-    return byTitle;
+  return CATEGORY_IMAGE_BY_TITLE[normalizedLabel] ?? CATEGORY_IMAGE_BY_TITLE[categoryLabel.toLowerCase()] ?? "";
+}
+
+function resolveCategoryImage(categoryId: string, categoryLabel: string): string {
+  const bundled = findBundledCategoryImage(categoryId, categoryLabel);
+
+  if (!bundled) {
+    console.error(`Missing category image mapping for: ${categoryId || categoryLabel}`);
   }
 
-  console.error(`Missing category image mapping for: ${categoryId || categoryLabel}`);
-  return "";
+  return bundled;
 }
 
 export function getDishImage(itemName: string, sectionId: string, category: string): string {
@@ -301,14 +251,8 @@ export function getDishImage(itemName: string, sectionId: string, category: stri
     return dishImage;
   }
 
-  const categoryImage = resolveCategoryImage(sectionId, category);
-  if (categoryImage) {
-    console.warn(`Missing dish mapping for ${itemName}; using category-specific image for ${category}`);
-    return categoryImage;
-  }
-
-  console.error(`Missing dish and category image mapping for ${itemName} in ${category}`);
-  return CATEGORY_IMAGE_BY_ID.all;
+  // Dishes and categories added from the admin panel have no bundled photo; fall back quietly.
+  return findBundledCategoryImage(sectionId, category) || CATEGORY_IMAGE_BY_ID.all;
 }
 
 function CategoryCardImage({ src, fallbackSrc, alt }: { src: string; fallbackSrc: string; alt: string }) {
@@ -340,18 +284,14 @@ function CategoryCardImage({ src, fallbackSrc, alt }: { src: string; fallbackSrc
 
 function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId: string; sectionTitle: string }) {
   const featured = item.isFeatured;
-  const dishImage = getDishImage(item.name, sectionId, sectionTitle);
-  const categoryImage = resolveCategoryImage(sectionId, sectionTitle) || CATEGORY_IMAGE_BY_ID.all;
+  const dishImage = pickDishImage(item.image, getDishImage(item.name, sectionId, sectionTitle));
+  const categoryImage = findBundledCategoryImage(sectionId, sectionTitle) || CATEGORY_IMAGE_BY_ID.all;
   const [imageSrc, setImageSrc] = useState(dishImage);
-  const officialHalfFull = getOfficialHalfFullPrice(item.name);
-  const hasHalfFull = officialHalfFull !== null;
-  const [selectedVariant, setSelectedVariant] = useState<VariantId>("half");
-
-  const selectedPrice = hasHalfFull
-    ? selectedVariant === "half"
-      ? officialHalfFull.half
-      : officialHalfFull.full
-    : item.price;
+  // Prices and portions come from Firestore (menuItems) via lib/menu-pricing.
+  const hasPortions = item.portions.length === 2;
+  const [selectedPortionId, setSelectedPortionId] = useState<PortionId>(item.portions[0]?.id ?? "single");
+  const selectedPortion = item.portions.find((portion) => portion.id === selectedPortionId) ?? item.portions[0] ?? null;
+  const isOrderable = item.isAvailable && selectedPortion !== null;
 
   const cartItem = createCartItemInput({
     menuItemId: item.id || sectionId,
@@ -359,10 +299,10 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
     image: imageSrc,
     categoryId: sectionId,
     category: sectionTitle,
-    pricingModel: hasHalfFull ? "half_full" : "single",
-    variantId: hasHalfFull ? selectedVariant : "single",
-    variantLabel: hasHalfFull ? (selectedVariant === "half" ? "Half" : "Full") : "Single",
-    unitPrice: selectedPrice,
+    pricingModel: hasPortions ? "half_full" : "single",
+    variantId: selectedPortion?.id ?? "single",
+    variantLabel: hasPortions ? selectedPortion?.label ?? "" : "Single",
+    unitPrice: selectedPortion?.price ?? 0,
   });
 
   return (
@@ -392,6 +332,13 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
         <div className="absolute left-2 top-2">
           <VegBadge isVeg={item.isVeg} />
         </div>
+        {!item.isAvailable ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-white/55">
+            <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white shadow">
+              Out of Stock
+            </span>
+          </div>
+        ) : null}
         {featured ? (
           <div className="absolute right-2 top-2 flex flex-wrap gap-2">
             <ItemTag tag="bestSeller" />
@@ -406,52 +353,41 @@ function MenuCard({ item, sectionId, sectionTitle }: { item: CardItem; sectionId
           <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-[#686868]">{item.description}</p>
         ) : null}
 
-        <p className="mt-1 text-[17px] font-bold text-[#FF5A00]">
-          {hasHalfFull ? `From ${formatPrice(officialHalfFull.half)}` : formatPrice(item.price)}
+        <p className={`mt-1 text-[17px] font-bold ${item.isAvailable ? "text-[#FF5A00]" : "text-[#9a9a9a]"}`}>
+          {hasPortions ? `From ${formatPrice(item.price)}` : formatPrice(selectedPortion?.price ?? item.price)}
         </p>
 
-        {hasHalfFull ? (
-          <div className="mt-[5px] grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedVariant("half")}
-              className={[
-                "inline-flex h-[29px] items-center justify-center rounded-[14px] border px-1 text-[11px] font-semibold transition-all duration-200",
-                selectedVariant === "half"
-                  ? "border-[#FF6B00] bg-[#FFF4EA] text-[#FF5A00]"
-                  : "border-[#E2E2E2] bg-white text-[#333333] hover:border-[#ffd0b3]",
-              ].join(" ")}
-            >
-              {`Half ${formatPrice(officialHalfFull.half)}`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedVariant("full")}
-              className={[
-                "inline-flex h-[29px] items-center justify-center rounded-[14px] border px-1 text-[11px] font-semibold transition-all duration-200",
-                selectedVariant === "full"
-                  ? "border-[#FF6B00] bg-[#FFF4EA] text-[#FF5A00]"
-                  : "border-[#E2E2E2] bg-white text-[#333333] hover:border-[#ffd0b3]",
-              ].join(" ")}
-            >
-              {`Full ${formatPrice(officialHalfFull.full)}`}
-            </button>
+        {hasPortions ? (
+          <div className="mt-[5px] grid grid-cols-2 gap-1.5" role="group" aria-label={`${item.name} portion`}>
+            {item.portions.map((portion) => (
+              <button
+                key={portion.id}
+                type="button"
+                disabled={!item.isAvailable}
+                aria-pressed={selectedPortionId === portion.id}
+                onClick={() => setSelectedPortionId(portion.id)}
+                className={[
+                  "inline-flex min-h-[29px] items-center justify-center rounded-[14px] border px-1 py-0.5 text-center text-[11px] font-semibold leading-tight transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60",
+                  selectedPortionId === portion.id
+                    ? "border-[#FF6B00] bg-[#FFF4EA] text-[#FF5A00]"
+                    : "border-[#E2E2E2] bg-white text-[#333333] hover:border-[#ffd0b3]",
+                ].join(" ")}
+              >
+                {`${portion.label} ${formatPrice(portion.price)}`}
+              </button>
+            ))}
           </div>
         ) : null}
 
         <div className="mt-1 flex items-center justify-between gap-2">
           <SpiceLevel level={item.spiceLevel} />
-          {!item.isAvailable ? (
-            <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-600">
-              Out Of Stock
-            </span>
-          ) : null}
         </div>
 
         <CartAction
           item={cartItem}
-          disabled={!item.isAvailable}
-          disabledLabel="Out Of Stock"
+          disabled={!isOrderable}
+          disabledLabel="Out of Stock"
+          disabledClassName="mt-1.5 inline-flex h-[34px] w-full cursor-not-allowed items-center justify-center rounded-[18px] border border-red-300 bg-red-50 px-4 text-[11px] font-bold tracking-[0.04em] text-red-600"
           addLabel="+ ADD"
           decreaseLabel="−"
           increaseLabel="+"
@@ -480,6 +416,11 @@ export default function SignatureMenuPage() {
 
     // Current Firestore menu item values point to /images/menu/* which are missing locally.
     if (normalized.startsWith("/images/menu/")) {
+      return false;
+    }
+
+    // Dish photos uploaded in the admin panel belong to the dish, not to its category icon.
+    if (normalized.startsWith("data:") || normalized.startsWith("https://")) {
       return false;
     }
 
@@ -517,8 +458,12 @@ export default function SignatureMenuPage() {
           fallbackImageSrc: resolveCategoryImage("all", "All"),
         },
         ...sections.map((section) => {
-          const mappedSectionImage = resolveCategoryImage(section.id, section.title);
-          const sectionRepresentative = getRepresentativeItemImage(section.items);
+          // An image uploaded for the category in the admin panel wins; otherwise the bundled photo.
+          const mappedSectionImage = pickDishImage(
+            section.image,
+            findBundledCategoryImage(section.id, section.title) || NEUTRAL_CATEGORY_IMAGE
+          );
+          const sectionRepresentative = isUploadedImage(section.image) ? "" : getRepresentativeItemImage(section.items);
 
           return {
             id: section.id,
@@ -693,10 +638,10 @@ export default function SignatureMenuPage() {
             className="relative mx-auto flex w-full max-w-7xl flex-col items-start gap-6"
           >
             <Image
-              src="/images/branding/chaapwale-logo.jpg"
+              src="/images/branding/chaapwale-logo-2026.jpg"
               alt="ChaapWale.com - Taste of Lucknow, Heart of Jaunpur"
               width={1200}
-              height={478}
+              height={400}
               quality={75}
               priority
               className="h-auto w-[190px] rounded-md object-contain sm:w-[220px]"
